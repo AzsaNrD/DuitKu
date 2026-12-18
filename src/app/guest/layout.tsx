@@ -1,87 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeftRight, LayoutDashboard, LogIn, Tags, Wallet } from "lucide-react";
+import { LogIn, Wallet } from "lucide-react";
+import { BottomNav, SidebarNav } from "@/components/nav-links";
 import {
   NavPendingProvider,
   NavProgressBar,
   PendingContent,
-  useOptimisticPath,
 } from "@/components/nav-pending";
 import { BalanceToggle } from "@/components/balance-toggle";
+import { GuestRecurringRunner } from "@/components/guest-recurring-runner";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/lib/utils";
 
-// Nav mode tanpa akun sengaja lebih pendek dari (app)/layout.tsx: Alokasi,
-// Impian, Transaksi Berulang, dan Laporan grafik lengkap butuh logika yang
-// terlalu rumit untuk direplikasi murni di localStorage (lihat percakapan
-// fitur ini), jadi belum tersedia di sini.
-const GUEST_NAV_ITEMS = [
-  { href: "/guest/dashboard", label: "Dashboard", icon: LayoutDashboard },
-  { href: "/guest/transactions", label: "Transaksi", icon: ArrowLeftRight },
-  { href: "/guest/wallets", label: "Dompet", icon: Wallet },
-  { href: "/guest/categories", label: "Kategori", icon: Tags },
-] as const;
-
-function GuestNav({ className }: { className?: string }) {
-  const { current: pathname, onNavigate } = useOptimisticPath();
-  return (
-    <nav className={cn("flex flex-col gap-1.5", className)}>
-      {GUEST_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-        const active = pathname.startsWith(href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            onClick={onNavigate(href)}
-            className={cn(
-              "flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-all",
-              active
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
-            )}
-          >
-            <Icon className="h-4 w-4" />
-            {label}
-          </Link>
-        );
-      })}
-    </nav>
-  );
-}
-
-function GuestBottomNav() {
-  const { current: pathname, onNavigate } = useOptimisticPath();
-  return (
-    <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background md:hidden">
-      <div className="grid grid-cols-4">
-        {GUEST_NAV_ITEMS.map(({ href, label, icon: Icon }) => {
-          const active = pathname.startsWith(href);
-          return (
-            <Link
-              key={href}
-              href={href}
-              onClick={onNavigate(href)}
-              className={cn(
-                "flex flex-col items-center gap-0.5 py-2 text-[11px]",
-                active ? "text-primary" : "text-muted-foreground"
-              )}
-            >
-              <Icon className="h-5 w-5" />
-              {label}
-            </Link>
-          );
-        })}
-      </div>
-    </nav>
-  );
-}
-
+// Menu mode tanpa akun sama dengan menu akun (src/components/nav-links.tsx),
+// hanya dengan awalan alamat /guest.
 export default function GuestLayout({ children }: { children: React.ReactNode }) {
   return (
     <NavPendingProvider>
     <NavProgressBar />
+    <GuestRecurringRunner />
     <div className="flex min-h-screen w-full">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-background p-5 md:flex">
         <Link
@@ -93,7 +31,7 @@ export default function GuestLayout({ children }: { children: React.ReactNode })
           </span>
           DuitKu
         </Link>
-        <GuestNav />
+        <SidebarNav base="/guest" />
         <div className="mt-auto space-y-2 rounded-xl border border-dashed p-3.5">
           <p className="text-xs text-muted-foreground">
             Mode tanpa akun. Data cuma tersimpan di browser ini, daftar
@@ -133,7 +71,7 @@ export default function GuestLayout({ children }: { children: React.ReactNode })
         </main>
       </div>
 
-      <GuestBottomNav />
+      <BottomNav base="/guest" />
     </div>
     </NavPendingProvider>
   );

@@ -29,6 +29,10 @@ export type GoalPace = {
 
 const MAX_PROJECTION_DAYS = 365 * 5;
 
+// jendela (hari) untuk menghitung laju menabung dari perubahan saldo dompet;
+// dipakai halaman Impian versi akun dan tamu
+export const PACE_WINDOW_DAYS = 60;
+
 function toUtc(date: string): number {
   const [y, m, d] = date.split("-").map(Number);
   return Date.UTC(y, m - 1, d);

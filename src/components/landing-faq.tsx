@@ -18,12 +18,12 @@ const FAQ_ITEMS = [
   {
     question: "Wajib bikin akun dulu?",
     answer:
-      'Tidak. Ada tombol "Coba Tanpa Akun": kamu langsung bisa catat dompet dan transaksi, datanya tersimpan di browser HP/laptop kamu sendiri. Kalau nanti mau daftar akun, data itu bisa dipindahkan sekali klik.',
+      'Tidak. Ada tombol "Coba Tanpa Akun": semua fitur langsung bisa kamu pakai, termasuk alokasi gaji, impian, jadwal berulang, talangan, dan laporan. Datanya tersimpan di browser HP/laptop kamu sendiri. Kalau nanti mau daftar akun, semua data itu bisa dipindahkan sekali klik.',
   },
   {
     question: "Kalau pakai mode tanpa akun terus ganti HP, datanya ikut pindah?",
     answer:
-      "Tidak otomatis, karena memang tidak disimpan di server kami. Sebelum ganti perangkat, klik Unduh Cadangan di Dashboard mode tanpa akun, lalu Pulihkan dari File di perangkat baru. Atau daftar akun supaya datanya tersimpan permanen dan bisa diakses dari perangkat lain.",
+      "Tidak otomatis, karena memang tidak disimpan di server kami. Sebelum ganti perangkat, klik Unduh Cadangan di Dashboard mode tanpa akun, lalu Pulihkan dari File di perangkat baru. Atau daftar akun supaya datanya tersimpan aman di server dan bisa diakses dari perangkat lain.",
   },
   {
     question: "Saldo di aplikasi beda dengan uang asli di dompet, gimana benerinnya?",

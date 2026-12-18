@@ -21,6 +21,25 @@ import {
   type GuestData,
 } from "@/lib/guest-store";
 
+// Daftar isi cadangan untuk dialog konfirmasi: hanya yang jumlahnya > 0.
+function describeBackup(d: GuestData): string {
+  const parts = [
+    [d.wallets.length, "dompet"],
+    [d.categories.length, "kategori"],
+    [d.transactions.length, "transaksi"],
+    [d.recurringRules.length, "jadwal berulang"],
+    [d.goals.length, "impian"],
+    [d.splits.length, "talangan"],
+    [d.allocationBuckets.length, "pos alokasi"],
+    [d.categoryLimits.length, "batas kategori"],
+  ]
+    .filter(([n]) => (n as number) > 0)
+    .map(([n, label]) => `${n} ${label}`);
+  if (d.snack) parts.push("jatah jajan");
+  if (parts.length <= 1) return parts.join("") || "data kosong";
+  return `${parts.slice(0, -1).join(", ")}, dan ${parts[parts.length - 1]}`;
+}
+
 // Satu-satunya cara memindahkan data mode tanpa akun ke perangkat lain
 // (selain daftar akun), karena datanya hanya ada di localStorage.
 export function GuestBackupCard() {
@@ -54,9 +73,10 @@ export function GuestBackupCard() {
         <div className="min-w-0 max-w-xl space-y-1">
           <p className="font-medium">Cadangan data</p>
           <p className="text-sm text-muted-foreground">
-            Data mode tanpa akun cuma tersimpan di browser ini. Unduh cadangan
-            sebelum ganti perangkat atau membersihkan browser, lalu pulihkan
-            di perangkat baru.
+            Data mode tanpa akun cuma tersimpan di browser ini. Cadangan berisi
+            seluruh datamu (dompet, transaksi, jadwal, impian, talangan, dan
+            alokasi). Unduh sebelum ganti perangkat atau membersihkan browser,
+            lalu pulihkan di perangkat baru.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">
@@ -86,8 +106,8 @@ export function GuestBackupCard() {
           <DialogHeader>
             <DialogTitle>Belum ada data untuk dicadangkan</DialogTitle>
             <DialogDescription>
-              Kamu belum punya dompet atau transaksi, jadi cadangan hanya
-              berisi kategori bawaan. Tetap lanjut mengunduh?
+              Kamu belum mencatat apa pun, jadi cadangan hanya berisi kategori
+              bawaan. Tetap lanjut mengunduh?
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -111,10 +131,9 @@ export function GuestBackupCard() {
           <DialogHeader>
             <DialogTitle>Pulihkan dari cadangan?</DialogTitle>
             <DialogDescription>
-              File ini berisi {pending?.wallets.length ?? 0} dompet,{" "}
-              {pending?.categories.length ?? 0} kategori, dan{" "}
-              {pending?.transactions.length ?? 0} transaksi. Semua data mode
-              tanpa akun di browser ini akan diganti dengan isi file.
+              File ini berisi {pending ? describeBackup(pending) : ""}. Semua
+              data mode tanpa akun di browser ini akan diganti dengan isi
+              file.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

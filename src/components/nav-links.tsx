@@ -63,11 +63,14 @@ export const NAV_ITEMS = [
   { href: "/reports", label: "Laporan", icon: ChartPie },
 ] as const;
 
-export function SidebarNav() {
+// base = awalan alamat: "" untuk akun, "/guest" untuk mode tanpa akun (menu
+// dan urutannya sama persis).
+export function SidebarNav({ base = "" }: { base?: string }) {
   const { current: pathname, onNavigate } = useOptimisticPath();
   return (
     <nav className="flex flex-col gap-1.5">
-      {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+      {NAV_ITEMS.map(({ href: path, label, icon: Icon }) => {
+        const href = base + path;
         const active = pathname.startsWith(href);
         return (
           <Link
@@ -90,7 +93,7 @@ export function SidebarNav() {
   );
 }
 
-export function BottomNav() {
+export function BottomNav({ base = "" }: { base?: string }) {
   const { current: pathname, onNavigate } = useOptimisticPath();
   const [moreOpen, setMoreOpen] = useState(false);
   const items = NAV_ITEMS.filter(
@@ -100,12 +103,15 @@ export function BottomNav() {
     (item): item is Extract<(typeof NAV_ITEMS)[number], { desc: string }> =>
       "mobileHidden" in item && item.mobileHidden
   );
-  const moreActive = moreItems.some((item) => pathname.startsWith(item.href));
+  const moreActive = moreItems.some((item) =>
+    pathname.startsWith(base + item.href)
+  );
   return (
     <>
       <nav className="fixed inset-x-0 bottom-0 z-40 border-t bg-background md:hidden">
         <div className="grid grid-cols-6">
-          {items.map(({ href, label, icon: Icon }) => {
+          {items.map(({ href: path, label, icon: Icon }) => {
+            const href = base + path;
             const active = pathname.startsWith(href);
             return (
               <Link
@@ -148,7 +154,8 @@ export function BottomNav() {
             <SheetDescription>Fitur lain di DuitKu</SheetDescription>
           </SheetHeader>
           <div className="flex flex-col gap-1 px-2 pb-2">
-            {moreItems.map(({ href, label, icon: Icon, desc }) => {
+            {moreItems.map(({ href: path, label, icon: Icon, desc }) => {
+              const href = base + path;
               const active = pathname.startsWith(href);
               return (
                 <Link

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isValidPayday, isValidPeriodStart } from "@/lib/period";
 
 // Nominal uang dari AmountInput mengandung titik ribuan ("500.000") —
 // buang titiknya dulu sebelum di-coerce ke number.
@@ -273,46 +274,374 @@ export type AdjustBalanceInput = z.infer<typeof adjustBalanceSchema>;
 export type AllocationBucketInput = z.infer<typeof allocationBucketSchema>;
 export type AllocationBucketsInput = z.infer<typeof allocationBucketsSchema>;
 export type AllocationOverrideInput = z.infer<typeof allocationOverrideSchema>;
-// Bentuk data yang dikirim dari localStorage (mode tanpa akun) saat
-// migrasi ke akun asli — divalidasi ketat di server karena datang dari
-// klien dan bisa saja sudah diutak-atik.
-export const guestImportSchema = z.object({
-  wallets: z.array(
-    z.object({
-      id: z.uuid(),
-      name: z.string().min(1).max(50),
-      type: z.enum(["cash", "bank", "ewallet"]),
-      initialBalance: z.string().regex(/^-?\d+$/),
-      color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-    })
-  ),
-  categories: z.array(
-    z.object({
-      id: z.uuid(),
-      name: z.string().min(1).max(50),
-      type: z.enum(["income", "expense"]),
-      icon: z.string().min(1),
-      color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-      isDefault: z.boolean(),
-    })
-  ),
-  transactions: z.array(
-    z.object({
-      id: z.uuid(),
-      walletId: z.uuid(),
-      categoryId: z.uuid().nullable(),
-      type: z.enum(["income", "expense", "transfer", "adjustment"]),
-      amount: z.string().regex(/^-?\d+$/),
-      date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-      note: z.string().nullable(),
-      transferToWalletId: z.uuid().nullable(),
-      // cadangan lama tidak punya kolom ini
-      feeForId: z.uuid().nullable().optional(),
-    })
-  ),
+// ---------- Cadangan & migrasi data mode tanpa akun ----------
+//
+// Satu skema untuk dua jalur: file cadangan JSON (dibaca di browser) dan
+// aksi server importGuestData (data dari klien yang bisa saja sudah
+// diutak-atik). Bentuknya meniru GuestData di guest-store.ts: satu array per
+// tabel. Cadangan lama hanya punya wallets/categories/transactions, jadi
+// semua array lain opsional dan jatuh ke kosong.
+//
+// Bidang tak dikenal (mis. userId bawaan baris tamu) dibuang diam-diam oleh
+// zod; id ganda dalam satu array dibuang (yang pertama dipakai) karena id
+// jadi primary key saat dimigrasi. Referensi menggantung antar-tabel TIDAK
+// dicek di sini: pembersihannya beda tiap jalur (cadangan: pruneGuestData
+// di guest-store, migrasi: ditolak oleh importGuestData).
+
+// batas jumlah baris per array, supaya file raksasa ditolak sebelum
+// menyentuh localStorage atau database
+export const GUEST_IMPORT_LIMITS = {
+  wallets: 100,
+  categories: 500,
+  transactions: 50_000,
+  recurringRules: 500,
+  goals: 300,
+  splits: 3_000,
+  splitMembers: 20_000,
+  splitPayments: 20_000,
+  allocationBuckets: 8,
+  allocationCategoryLinks: 500,
+  allocationWalletLinks: 100,
+  allocationIncomeCategories: 500,
+  categoryLimits: 500,
+  allocationIncomeOverrides: 1_200,
+  paydayOverrides: 1_200,
+  snackCategories: 500,
+} as const;
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+const DATE_ONLY = /^\d{4}-\d{2}-\d{2}$/;
+
+// tanggal kalender sungguhan ("2026-02-30" ditolak Postgres, jadi tolak di sini)
+function isRealDate(value: string): boolean {
+  if (!DATE_ONLY.test(value)) return false;
+  const [y, m, d] = value.split("-").map(Number);
+  if (y < 1900 || y > 2200) return false;
+  const real = new Date(Date.UTC(y, m - 1, d));
+  return (
+    real.getUTCFullYear() === y &&
+    real.getUTCMonth() === m - 1 &&
+    real.getUTCDate() === d
+  );
+}
+
+const importDate = z.string().refine(isRealDate, "Tanggal tidak valid");
+const importDateOrNull = importDate.nullish().transform((v) => v ?? null);
+
+const importMonth = z
+  .string()
+  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "Bulan tidak valid");
+
+// Kolom numeric(14,0): maksimal 14 digit. Terima string angka atau number
+// bulat (JSON dari versi lain), keluaran selalu string tanpa nol di depan.
+function importNumeric(re: RegExp, nonZero: boolean) {
+  return z.union([z.string(), z.number()]).transform((v, ctx) => {
+    const s = String(v);
+    if (!re.test(s) || (nonZero && BigInt(s) === BigInt(0))) {
+      ctx.addIssue({ code: "custom", message: "Nominal tidak valid" });
+      return z.NEVER;
+    }
+    return String(BigInt(s));
+  });
+}
+const importAmount = importNumeric(/^\d{1,14}$/, false);
+const importAmountPositive = importNumeric(/^\d{1,14}$/, true);
+const importAmountSigned = importNumeric(/^-?\d{1,14}$/, false);
+
+const importUuidOrNull = z
+  .uuid()
+  .nullish()
+  .transform((v) => v ?? null);
+
+const importNote = z
+  .string()
+  .max(255)
+  .nullish()
+  .transform((v) => v ?? null);
+
+// createdAt: string ISO yang bisa dibaca; selain itu dianggap tidak ada
+// (pemakai mengisi dengan waktu sekarang)
+const importCreatedAt = z.unknown().optional().transform((v) => {
+  if (typeof v !== "string") return undefined;
+  const t = Date.parse(v);
+  if (Number.isNaN(t)) return undefined;
+  const year = new Date(t).getUTCFullYear();
+  return year >= 1970 && year <= 2200 ? new Date(t).toISOString() : undefined;
 });
 
-export type GuestImportInput = z.infer<typeof guestImportSchema>;
+const importColor = z.string().regex(HEX_COLOR);
+
+// id ganda dalam satu array: yang pertama dipakai
+function uniqueBy<T>(rows: T[], key: (row: T) => string): T[] {
+  const seen = new Set<string>();
+  return rows.filter((row) => {
+    const k = key(row);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}
+
+const importWallet = z.object({
+  id: z.uuid(),
+  name: z.string().min(1).max(50),
+  type: z.enum(["cash", "bank", "ewallet"]),
+  initialBalance: importAmount,
+  color: importColor,
+  createdAt: importCreatedAt,
+});
+
+const importCategory = z.object({
+  id: z.uuid(),
+  name: z.string().min(1).max(50),
+  type: z.enum(["income", "expense"]),
+  icon: z.string().regex(/^[\w-]{1,40}$/),
+  color: importColor,
+  isDefault: z.boolean(),
+  createdAt: importCreatedAt,
+});
+
+const importTransaction = z
+  .object({
+    id: z.uuid(),
+    walletId: z.uuid(),
+    categoryId: importUuidOrNull,
+    type: z.enum(["income", "expense", "transfer", "adjustment"]),
+    // hanya penyesuaian saldo yang boleh bertanda minus
+    amount: importAmountSigned,
+    date: importDate,
+    note: importNote,
+    transferToWalletId: importUuidOrNull,
+    // cadangan lama tidak punya kolom ini
+    feeForId: importUuidOrNull,
+    createdAt: importCreatedAt,
+  })
+  .superRefine((t, ctx) => {
+    const fail = (message: string) =>
+      ctx.addIssue({ code: "custom", message });
+    if (t.type !== "adjustment" && t.amount.startsWith("-")) {
+      fail("Jumlah tidak boleh negatif");
+    }
+    if (t.type === "transfer") {
+      if (!t.transferToWalletId || t.transferToWalletId === t.walletId) {
+        fail("Dompet tujuan transfer tidak valid");
+      }
+    } else if (t.transferToWalletId) {
+      fail("Hanya transfer yang punya dompet tujuan");
+    }
+    if (t.feeForId === t.id) fail("Biaya admin tidak boleh menunjuk dirinya");
+  });
+
+const importRecurring = z
+  .object({
+    id: z.uuid(),
+    walletId: z.uuid(),
+    categoryId: importUuidOrNull,
+    type: z.enum(["income", "expense", "transfer"]),
+    amount: importAmountPositive,
+    note: importNote,
+    transferToWalletId: importUuidOrNull,
+    frequency: z.enum(["daily", "weekly", "monthly"]),
+    startDate: importDate,
+    nextRun: importDate,
+    active: z.boolean(),
+    createdAt: importCreatedAt,
+  })
+  .superRefine((r, ctx) => {
+    if (r.type === "transfer") {
+      if (!r.transferToWalletId || r.transferToWalletId === r.walletId) {
+        ctx.addIssue({ code: "custom", message: "Dompet tujuan tidak valid" });
+      }
+    } else if (r.transferToWalletId) {
+      ctx.addIssue({ code: "custom", message: "Hanya transfer yang punya tujuan" });
+    }
+  });
+
+const importGoal = z.object({
+  id: z.uuid(),
+  name: z.string().min(1).max(60),
+  targetAmount: importAmountPositive,
+  savedAmount: importAmount,
+  walletId: importUuidOrNull,
+  color: importColor,
+  targetDate: importDateOrNull,
+  createdAt: importCreatedAt,
+});
+
+const importSplit = z.object({
+  id: z.uuid(),
+  title: z.string().min(1).max(60),
+  total: importAmountPositive,
+  date: importDate,
+  note: importNote,
+  walletId: importUuidOrNull,
+  transactionId: importUuidOrNull,
+  createdAt: importCreatedAt,
+});
+
+const importSplitMember = z.object({
+  id: z.uuid(),
+  splitId: z.uuid(),
+  name: z.string().min(1).max(40),
+  isSelf: z.boolean(),
+  // kosong = belum ditentukan
+  amount: importAmount.nullish().transform((v) => v ?? null),
+  sortOrder: z.number().int().min(0).max(1000),
+  createdAt: importCreatedAt,
+});
+
+const importSplitPayment = z.object({
+  id: z.uuid(),
+  memberId: z.uuid(),
+  amount: importAmountPositive,
+  date: importDate,
+  transactionId: importUuidOrNull,
+  createdAt: importCreatedAt,
+});
+
+const importBucket = z.object({
+  id: z.uuid(),
+  name: z.string().min(1).max(40),
+  percent: z.number().int().min(1).max(100),
+  kind: z.enum(["expense", "savings"]),
+  color: importColor,
+  sortOrder: z.number().int().min(0).max(100),
+  createdAt: importCreatedAt,
+});
+
+const importCategoryLink = z.object({
+  categoryId: z.uuid(),
+  bucketId: z.uuid(),
+});
+
+const importWalletLink = z.object({
+  walletId: z.uuid(),
+  bucketId: z.uuid(),
+});
+
+const importIncomeCategory = z.object({ categoryId: z.uuid() });
+
+const importCategoryLimit = z.object({
+  categoryId: z.uuid(),
+  amount: importAmountPositive,
+});
+
+const importIncomeOverride = z.object({
+  id: z.uuid(),
+  month: importMonth,
+  amount: importAmount,
+  createdAt: importCreatedAt,
+});
+
+// Pengaturan itu lunak: nilai yang rusak dibuang ke default (tanggal gajian
+// 1, tanpa tanggal mulai khusus) alih-alih menolak seluruh file.
+const importSettings = z
+  .object({
+    paydayDay: z.unknown(),
+    paydayOverrides: z.unknown(),
+  })
+  .partial()
+  .nullish()
+  .transform((raw) => {
+    const day = raw?.paydayDay;
+    const paydayDay =
+      typeof day === "number" && isValidPayday(day) ? day : 1;
+    const overrides: Record<string, string> = {};
+    const source = raw?.paydayOverrides;
+    if (source && typeof source === "object" && !Array.isArray(source)) {
+      for (const [month, start] of Object.entries(source)) {
+        if (
+          Object.keys(overrides).length < GUEST_IMPORT_LIMITS.paydayOverrides &&
+          typeof start === "string" &&
+          isValidPeriodStart(month, start) &&
+          isRealDate(start)
+        ) {
+          overrides[month] = start;
+        }
+      }
+    }
+    return { paydayDay, paydayOverrides: overrides };
+  });
+
+const importSnack = z
+  .object({
+    monthlyLimit: importAmountPositive.transform(Number),
+    categoryIds: z.array(z.uuid()).max(GUEST_IMPORT_LIMITS.snackCategories),
+  })
+  .nullish()
+  .transform((v) =>
+    v ? { ...v, categoryIds: [...new Set(v.categoryIds)] } : null
+  );
+
+function rows<T extends z.ZodType>(
+  row: T,
+  max: number,
+  key: (r: z.output<T>) => string
+) {
+  return z
+    .array(row)
+    .max(max)
+    .default([])
+    .transform((list) => uniqueBy(list, key));
+}
+
+// Bentuk data yang dikirim dari localStorage (mode tanpa akun) atau dibaca
+// dari file cadangan. wallets/categories/transactions wajib ada (ciri file
+// cadangan DuitKu, sekaligus menolak "{}"); sisanya opsional.
+export const guestImportSchema = z.object({
+  wallets: z
+    .array(importWallet)
+    .max(GUEST_IMPORT_LIMITS.wallets)
+    .transform((l) => uniqueBy(l, (r) => r.id)),
+  categories: z
+    .array(importCategory)
+    .max(GUEST_IMPORT_LIMITS.categories)
+    .transform((l) => uniqueBy(l, (r) => r.id)),
+  transactions: z
+    .array(importTransaction)
+    .max(GUEST_IMPORT_LIMITS.transactions)
+    .transform((l) => uniqueBy(l, (r) => r.id)),
+  recurringRules: rows(importRecurring, GUEST_IMPORT_LIMITS.recurringRules, (r) => r.id),
+  goals: rows(importGoal, GUEST_IMPORT_LIMITS.goals, (r) => r.id),
+  splits: rows(importSplit, GUEST_IMPORT_LIMITS.splits, (r) => r.id),
+  splitMembers: rows(importSplitMember, GUEST_IMPORT_LIMITS.splitMembers, (r) => r.id),
+  splitPayments: rows(importSplitPayment, GUEST_IMPORT_LIMITS.splitPayments, (r) => r.id),
+  allocationBuckets: rows(importBucket, GUEST_IMPORT_LIMITS.allocationBuckets, (r) => r.id),
+  // PK = categoryId / walletId: satu kategori atau dompet hanya di satu pos
+  allocationCategoryLinks: rows(
+    importCategoryLink,
+    GUEST_IMPORT_LIMITS.allocationCategoryLinks,
+    (r) => r.categoryId
+  ),
+  allocationWalletLinks: rows(
+    importWalletLink,
+    GUEST_IMPORT_LIMITS.allocationWalletLinks,
+    (r) => r.walletId
+  ),
+  allocationIncomeCategories: rows(
+    importIncomeCategory,
+    GUEST_IMPORT_LIMITS.allocationIncomeCategories,
+    (r) => r.categoryId
+  ),
+  categoryLimits: rows(
+    importCategoryLimit,
+    GUEST_IMPORT_LIMITS.categoryLimits,
+    (r) => r.categoryId
+  ),
+  // unik per bulan (indeks unik user+bulan di DB)
+  allocationIncomeOverrides: rows(
+    importIncomeOverride,
+    GUEST_IMPORT_LIMITS.allocationIncomeOverrides,
+    (r) => r.month
+  ),
+  settings: importSettings,
+  snack: importSnack,
+});
+
+// Input = apa yang boleh dikirim (angka boleh string atau number, createdAt
+// bebas); Data = hasil setelah dibersihkan.
+export type GuestImportInput = z.input<typeof guestImportSchema>;
+export type GuestImportData = z.output<typeof guestImportSchema>;
 
 export type CategoryLimitInput = z.infer<typeof categoryLimitSchema>;
 export type RecurringInput = z.infer<typeof recurringSchema>;

@@ -24,19 +24,69 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CategoryIcon } from "@/components/category-icon";
 import { AllocationSplitBar } from "@/components/allocation-progress";
 import {
+  applyAllocationPreset,
+  clearAllocationIncomeOverride,
+  clearCategoryLimit,
+  deleteAllocationPlan,
   saveAllocationBuckets,
   setAllocationCategoryBucket,
   setAllocationIncomeCategories,
+  setAllocationIncomeOverride,
   setAllocationWalletBucket,
+  setCategoryLimit,
 } from "@/actions/allocation";
+import type { ActionResult } from "@/lib/action-toast";
 import { ALLOCATION_PRESETS } from "@/lib/allocation-presets";
-import { allocationBucketsSchema } from "@/lib/zod-schemas";
+import {
+  allocationBucketsSchema,
+  type AllocationBucketsInput,
+  type AllocationOverrideInput,
+  type CategoryLimitInput,
+} from "@/lib/zod-schemas";
 import { WALLET_TYPE_LABELS } from "@/lib/wallet-types";
 import { cn } from "@/lib/utils";
-import type { AllocationPlan } from "@/db/queries";
+import type { AllocationPlan } from "@/lib/allocation-calc";
 import type { AllocationBucketKind, Category, Wallet } from "@/db/schema";
 
 export type SettingsTab = "buckets" | "categories" | "wallets" | "income";
+
+// Semua aksi halaman Alokasi. Versi akun memakai action server; mode tanpa
+// akun mengirim padanannya dari src/lib/guest/allocation.ts.
+export type AllocationActions = {
+  applyAllocationPreset: (presetId: string) => Promise<ActionResult>;
+  deleteAllocationPlan: () => Promise<ActionResult>;
+  saveAllocationBuckets: (input: AllocationBucketsInput) => Promise<ActionResult>;
+  setAllocationCategoryBucket: (
+    categoryId: string,
+    bucketId: string | null
+  ) => Promise<ActionResult>;
+  setAllocationWalletBucket: (
+    walletId: string,
+    bucketId: string | null
+  ) => Promise<ActionResult>;
+  setCategoryLimit: (input: CategoryLimitInput) => Promise<ActionResult>;
+  clearCategoryLimit: (categoryId: string) => Promise<ActionResult>;
+  setAllocationIncomeCategories: (
+    categoryIds: string[]
+  ) => Promise<ActionResult>;
+  setAllocationIncomeOverride: (
+    input: AllocationOverrideInput
+  ) => Promise<ActionResult>;
+  clearAllocationIncomeOverride: (month: string) => Promise<ActionResult>;
+};
+
+export const SERVER_ALLOCATION_ACTIONS: AllocationActions = {
+  applyAllocationPreset,
+  deleteAllocationPlan,
+  saveAllocationBuckets,
+  setAllocationCategoryBucket,
+  setAllocationWalletBucket,
+  setCategoryLimit,
+  clearCategoryLimit,
+  setAllocationIncomeCategories,
+  setAllocationIncomeOverride,
+  clearAllocationIncomeOverride,
+};
 
 const NONE = "__none__";
 const BUCKET_COLORS = [
@@ -78,6 +128,7 @@ export function AllocationSettingsDialog({
   expenseCategories,
   incomeCategories,
   wallets,
+  actions,
   onRequestPreset,
   onRequestDelete,
 }: {
@@ -90,6 +141,7 @@ export function AllocationSettingsDialog({
   expenseCategories: Category[];
   incomeCategories: Category[];
   wallets: Wallet[];
+  actions: AllocationActions;
   onRequestPreset: (presetId: string) => void;
   onRequestDelete: () => void;
 }) {
@@ -134,6 +186,7 @@ export function AllocationSettingsDialog({
                   kind: b.kind,
                   color: b.color,
                 }))}
+                actions={actions}
                 onSaved={() => onOpenChange(false)}
               />
               <PresetSwitcher onRequestPreset={onRequestPreset} />
@@ -150,15 +203,20 @@ export function AllocationSettingsDialog({
               </div>
             </TabsContent>
             <TabsContent value="categories" className="mt-4">
-              <CategoryMapping plan={plan} categories={expenseCategories} />
+              <CategoryMapping
+                plan={plan}
+                categories={expenseCategories}
+                actions={actions}
+              />
             </TabsContent>
             <TabsContent value="wallets" className="mt-4">
-              <WalletMapping plan={plan} wallets={wallets} />
+              <WalletMapping plan={plan} wallets={wallets} actions={actions} />
             </TabsContent>
             <TabsContent value="income" className="mt-4">
               <IncomeCategoryPicker
                 plan={plan}
                 categories={incomeCategories}
+                actions={actions}
                 onSaved={() => onOpenChange(false)}
               />
             </TabsContent>
@@ -166,6 +224,7 @@ export function AllocationSettingsDialog({
         ) : (
           <BucketEditor
             initial={starter ?? CUSTOM_STARTER}
+            actions={actions}
             onSaved={() => onOpenChange(false)}
           />
         )}
@@ -176,9 +235,11 @@ export function AllocationSettingsDialog({
 
 function BucketEditor({
   initial,
+  actions,
   onSaved,
 }: {
   initial: Omit<BucketDraft, "key">[];
+  actions: AllocationActions;
   onSaved: () => void;
 }) {
   const [rows, setRows] = useState<BucketDraft[]>(() =>
@@ -218,7 +279,7 @@ function BucketEditor({
   function save() {
     if (!parsed.success) return;
     onSaved();
-    actionToast(saveAllocationBuckets(parsed.data), {
+    actionToast(actions.saveAllocationBuckets(parsed.data), {
       loading: "Menyimpan pos...",
       success: "Pos alokasi disimpan",
     });
@@ -368,9 +429,11 @@ function PresetSwitcher({
 function CategoryMapping({
   plan,
   categories,
+  actions,
 }: {
   plan: AllocationPlan;
   categories: Category[];
+  actions: AllocationActions;
 }) {
   const expenseBuckets = plan.buckets.filter((b) => b.kind === "expense");
   const [links, setLinks] = useState(
@@ -404,7 +467,7 @@ function CategoryMapping({
       else next.delete(categoryId);
       return next;
     });
-    actionToast(setAllocationCategoryBucket(categoryId, bucketId), {
+    actionToast(actions.setAllocationCategoryBucket(categoryId, bucketId), {
       loading: "Menyimpan...",
       success: "Pemetaan kategori disimpan",
     });
@@ -455,9 +518,11 @@ function CategoryMapping({
 function WalletMapping({
   plan,
   wallets,
+  actions,
 }: {
   plan: AllocationPlan;
   wallets: Wallet[];
+  actions: AllocationActions;
 }) {
   const savingsBuckets = plan.buckets.filter((b) => b.kind === "savings");
   const [links, setLinks] = useState(
@@ -491,7 +556,7 @@ function WalletMapping({
       else next.delete(walletId);
       return next;
     });
-    actionToast(setAllocationWalletBucket(walletId, bucketId), {
+    actionToast(actions.setAllocationWalletBucket(walletId, bucketId), {
       loading: "Menyimpan...",
       success: "Dompet tabungan disimpan",
     });
@@ -543,10 +608,12 @@ function WalletMapping({
 function IncomeCategoryPicker({
   plan,
   categories,
+  actions,
   onSaved,
 }: {
   plan: AllocationPlan;
   categories: Category[];
+  actions: AllocationActions;
   onSaved: () => void;
 }) {
   const [selected, setSelected] = useState(
@@ -572,7 +639,7 @@ function IncomeCategoryPicker({
 
   function save() {
     onSaved();
-    actionToast(setAllocationIncomeCategories([...selected]), {
+    actionToast(actions.setAllocationIncomeCategories([...selected]), {
       loading: "Menyimpan...",
       success: "Kategori pemasukan disimpan",
     });

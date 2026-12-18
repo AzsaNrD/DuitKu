@@ -32,7 +32,7 @@ Semuanya jalan di tier gratis: Next.js, Neon Postgres, dan Vercel.
 
 **Lainnya**
 - Login dengan email dan password, atau akun Google.
-- Mode tanpa akun: data tersimpan di browser, bisa diunduh sebagai cadangan JSON atau CSV, dan bisa dipindah ke akun saat kamu mendaftar.
+- Mode tanpa akun: semua fitur di atas bisa dipakai tanpa daftar. Data tersimpan di browser, bisa diunduh sebagai cadangan JSON (seluruh isinya, termasuk jadwal, impian, talangan, dan alokasi) atau CSV transaksi, dipulihkan dari file di perangkat lain, dan dipindah ke akun saat kamu mendaftar. Perbedaannya hanya soal tempat data: dengan akun, datanya aman di server dan bisa dibuka dari banyak perangkat.
 - Tema terang dan gelap, tombol sembunyikan saldo, dan tampilan yang menyesuaikan layar HP.
 - Bisa dipasang ke layar utama sebagai PWA.
 

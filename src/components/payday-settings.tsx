@@ -25,7 +25,7 @@ import {
   savePayday,
   savePaydayOverride,
 } from "@/actions/settings";
-import { actionToast } from "@/lib/action-toast";
+import { actionToast, type ActionResult } from "@/lib/action-toast";
 import { formatDate, todayString } from "@/lib/format";
 import {
   isValidPayday,
@@ -40,7 +40,20 @@ import {
   type PaydayPlan,
 } from "@/lib/period";
 
-export function PaydayButton({ payday }: { payday: PaydayPlan }) {
+// Aksi versi mode tanpa akun; tanpa ini dipakai aksi server.
+export type PaydayGuestActions = {
+  savePayday: (day: number) => Promise<ActionResult>;
+  savePaydayOverride: (month: string, startDate: string) => Promise<ActionResult>;
+  clearPaydayOverride: (month: string) => Promise<ActionResult>;
+};
+
+export function PaydayButton({
+  payday,
+  guest,
+}: {
+  payday: PaydayPlan;
+  guest?: PaydayGuestActions;
+}) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
 
@@ -66,6 +79,7 @@ export function PaydayButton({ payday }: { payday: PaydayPlan }) {
           open={open}
           onOpenChange={handleOpenChange}
           plan={payday}
+          guest={guest}
         />
       )}
     </>
@@ -76,10 +90,12 @@ function PaydayDialog({
   open,
   onOpenChange,
   plan,
+  guest,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   plan: PaydayPlan;
+  guest?: PaydayGuestActions;
 }) {
   const [value, setValue] = useState(String(plan.day));
   const [error, setError] = useState<string | null>(null);
@@ -99,7 +115,8 @@ function PaydayDialog({
       return;
     }
     onOpenChange(false);
-    actionToast(savePayday(parsed), {
+    const saveFn = guest?.savePayday ?? savePayday;
+    actionToast(saveFn(parsed), {
       loading: "Menyimpan tanggal gajian...",
       success:
         parsed > 1
@@ -159,7 +176,11 @@ function PaydayDialog({
           )}
         </form>
 
-        <ShiftSection plan={plan} onDone={() => onOpenChange(false)} />
+        <ShiftSection
+          plan={plan}
+          onDone={() => onOpenChange(false)}
+          guest={guest}
+        />
 
         <DialogFooter className="max-sm:flex-col-reverse">
           <Button
@@ -186,10 +207,14 @@ function lastDayOf(key: string): number {
 function ShiftSection({
   plan,
   onDone,
+  guest,
 }: {
   plan: PaydayPlan;
   onDone: () => void;
+  guest?: PaydayGuestActions;
 }) {
+  const clearFn = guest?.clearPaydayOverride ?? clearPaydayOverride;
+  const saveOverrideFn = guest?.savePaydayOverride ?? savePaydayOverride;
   const thisMonth = todayString().slice(0, 7);
   // bulan lalu, ini, dan depan, ditambah bulan mana pun yang sudah digeser
   const monthKeys = Array.from(
@@ -232,13 +257,13 @@ function ShiftSection({
     onDone();
     if (date === defaultStart(month)) {
       // sama dengan tanggal biasa: tidak perlu disimpan sebagai pengecualian
-      actionToast(clearPaydayOverride(month), {
+      actionToast(clearFn(month), {
         loading: "Menyimpan...",
         success: `${periodMonthName(month)} memakai tanggal gajian biasa`,
       });
       return;
     }
-    actionToast(savePaydayOverride(month, date), {
+    actionToast(saveOverrideFn(month, date), {
       loading: "Menyimpan tanggal gajian...",
       success: `Periode ${periodMonthName(month)} mulai ${formatDate(date)}`,
     });
@@ -246,7 +271,7 @@ function ShiftSection({
 
   function onReset() {
     onDone();
-    actionToast(clearPaydayOverride(month), {
+    actionToast(clearFn(month), {
       loading: "Mengembalikan...",
       success: `${periodMonthName(month)} kembali ke tanggal gajian biasa`,
     });

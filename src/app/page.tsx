@@ -119,8 +119,8 @@ export default async function LandingPage() {
                 </Button>
               </div>
               <p className="text-sm text-muted-foreground">
-                Tanpa kartu kredit. Mode tanpa akun menyimpan data langsung di
-                browser-mu, bukan di server kami.
+                Tanpa kartu kredit. Mode tanpa akun punya semua fitur dan
+                menyimpan data langsung di browser-mu, bukan di server kami.
               </p>
             </div>
 
@@ -205,13 +205,15 @@ export default async function LandingPage() {
                 </h3>
                 <p className="mt-2 max-w-md text-muted-foreground">
                   Nggak semua orang mau daftar cuma buat coba-coba. Klik
-                  &quot;Coba Tanpa Akun&quot;, catat dompet dan transaksi
-                  langsung: datanya tersimpan di browser HP atau laptopmu
-                  sendiri, bukan di server kami.
+                  &quot;Coba Tanpa Akun&quot; dan semua fiturnya langsung bisa
+                  dipakai, dari dompet, transaksi, alokasi gaji, impian,
+                  sampai laporan: datanya tersimpan di browser HP atau
+                  laptopmu sendiri, bukan di server kami.
                 </p>
                 <p className="mt-3 max-w-md text-muted-foreground">
                   Kalau nanti berubah pikiran, data itu bisa dipindahkan ke
-                  akun beneran cuma dengan satu klik, atau di-export dulu
+                  akun beneran cuma dengan satu klik, supaya aman di server
+                  dan bisa dibuka dari perangkat lain, atau di-export dulu
                   sebagai file JSON/CSV.
                 </p>
                 <div className="mt-5 flex flex-wrap gap-2 text-xs text-muted-foreground">

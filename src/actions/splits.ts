@@ -12,7 +12,7 @@ import {
   wallets,
 } from "@/db/schema";
 import { requireUserId } from "@/lib/require-user";
-import { equalShares, summarizeSplit } from "@/lib/split";
+import { equalShares, REPAYMENT_CATEGORY, summarizeSplit } from "@/lib/split";
 import {
   splitMemberSchema,
   splitPaymentSchema,
@@ -37,12 +37,6 @@ const PATHS = [
 function revalidateAll() {
   PATHS.forEach((p) => revalidatePath(p));
 }
-
-const REPAYMENT_CATEGORY = {
-  name: "Pengembalian Talangan",
-  icon: "hand-coins",
-  color: "#22c55e",
-};
 
 const firstError = (issues: { message: string }[]) =>
   issues[0]?.message ?? "Data tidak valid";

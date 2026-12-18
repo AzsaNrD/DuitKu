@@ -10,6 +10,7 @@ import { EmptyState } from "@/components/empty-state";
 import {
   SnackSettingsButton,
   type SnackCategoryOption,
+  type SnackGuestActions,
 } from "@/components/snack-settings";
 import { computeDailyAllowance, type SnackStatus } from "@/lib/snack";
 import type { SnackAllocationLink } from "@/lib/snack-allocation";
@@ -67,13 +68,15 @@ function monthBarColor(ratio: number) {
 function AllocationNote({
   link,
   noun,
+  base,
 }: {
   link: SnackAllocationLink;
   noun: string;
+  base: string;
 }) {
   const allocationLink = (
     <Link
-      href="/allocation"
+      href={`${base}/allocation`}
       className="font-medium text-foreground underline underline-offset-4"
     >
       Buka alokasi
@@ -122,6 +125,7 @@ export function SnackCard({
   categories,
   payday,
   allocationLink = null,
+  guest,
 }: {
   overview: Overview;
   today: string;
@@ -129,7 +133,10 @@ export function SnackCard({
   payday: PaydayPlan;
   // hasil perbandingan batas jajan dengan jatah pos di alokasi
   allocationLink?: SnackAllocationLink | null;
+  // aksi versi mode tanpa akun; tanpa ini dipakai aksi server
+  guest?: SnackGuestActions;
 }) {
+  const base = guest ? "/guest" : "";
   if (!overview) {
     return (
       <Card className="sm:col-span-2 lg:col-span-4">
@@ -149,6 +156,7 @@ export function SnackCard({
                 label="Atur Jatah Jajan"
                 variant="default"
                 noun={periodNoun(payday)}
+                guest={guest}
               />
             }
           />
@@ -201,6 +209,7 @@ export function SnackCard({
           plan={plan}
           label="Atur"
           noun={noun}
+          guest={guest}
         />
       </CardHeader>
       <CardContent>
@@ -267,7 +276,7 @@ export function SnackCard({
                 <p>
                   Periode {overview.periodLabel}.{" "}
                   <Link
-                    href="/allocation"
+                    href={`${base}/allocation`}
                     className="font-medium text-foreground underline underline-offset-4"
                   >
                     Ubah tanggal gajian
@@ -284,7 +293,7 @@ export function SnackCard({
                 </p>
               )}
               {allocationLink && (
-                <AllocationNote link={allocationLink} noun={noun} />
+                <AllocationNote link={allocationLink} noun={noun} base={base} />
               )}
               {counted.length > 0 && (
                 <p className="text-xs">

@@ -24,14 +24,6 @@ import {
   AllocationSplitBar,
   spendingBarColor,
 } from "@/components/allocation-progress";
-import {
-  applyAllocationPreset,
-  clearAllocationIncomeOverride,
-  clearCategoryLimit,
-  deleteAllocationPlan,
-  setAllocationIncomeOverride,
-  setCategoryLimit,
-} from "@/actions/allocation";
 import { ALLOCATION_PRESETS } from "@/lib/allocation-presets";
 import {
   allocationOverrideSchema,
@@ -46,18 +38,20 @@ import {
   periodNoun,
   type PaydayPlan,
 } from "@/lib/period";
-import { PaydayButton } from "@/components/payday-settings";
+import { PaydayButton, type PaydayGuestActions } from "@/components/payday-settings";
 import { cn } from "@/lib/utils";
 import type {
   AllocationBucketProgress,
   AllocationCategoryProgress,
   AllocationOverview,
   AllocationPlan,
-} from "@/db/queries";
+} from "@/lib/allocation-calc";
 import type { Category, Wallet } from "@/db/schema";
 import {
   AllocationSettingsDialog,
   CUSTOM_STARTER,
+  SERVER_ALLOCATION_ACTIONS,
+  type AllocationActions,
   type SettingsTab,
 } from "./allocation-settings";
 
@@ -69,6 +63,8 @@ export function AllocationClient({
   expenseCategories,
   incomeCategories,
   wallets,
+  guest,
+  paydayGuest,
 }: {
   month: string;
   payday: PaydayPlan;
@@ -77,7 +73,13 @@ export function AllocationClient({
   expenseCategories: Category[];
   incomeCategories: Category[];
   wallets: Wallet[];
+  // aksi versi mode tanpa akun (localStorage); tanpa ini memakai action
+  // server, jadi halaman login tidak perlu berubah
+  guest?: AllocationActions;
+  // aksi tanggal gajian versi mode tanpa akun
+  paydayGuest?: PaydayGuestActions;
 }) {
+  const actions = guest ?? SERVER_ALLOCATION_ACTIONS;
   const [settings, setSettings] = useState<SettingsTab | null>(null);
   const [pendingPreset, setPendingPreset] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -91,7 +93,7 @@ export function AllocationClient({
 
   function applyPreset(presetId: string) {
     const preset = ALLOCATION_PRESETS.find((p) => p.id === presetId);
-    actionToast(applyAllocationPreset(presetId), {
+    actionToast(actions.applyAllocationPreset(presetId), {
       loading: "Menerapkan preset...",
       success: `Preset ${preset?.label ?? ""} diterapkan`,
     });
@@ -109,7 +111,7 @@ export function AllocationClient({
         {overview.hasPlan && (
           <div className="flex flex-wrap items-center gap-2">
             <MonthNav month={month} label={isCustomPeriod(payday) ? periodText : undefined} />
-            <PaydayButton payday={payday} />
+            <PaydayButton payday={payday} guest={paydayGuest} />
             <Button
               variant="outline"
               onClick={() => setSettings("buckets")}
@@ -129,6 +131,7 @@ export function AllocationClient({
             overview={overview}
             incomeCategories={incomeCategories}
             incomeCategoryIds={plan.incomeCategoryIds}
+            actions={actions}
             onEditOverride={() => setOverrideOpen(true)}
             onPickCategories={() => setSettings("income")}
           />
@@ -196,6 +199,7 @@ export function AllocationClient({
           expenseCategories={expenseCategories}
           incomeCategories={incomeCategories}
           wallets={wallets}
+          actions={actions}
           onRequestPreset={(id) => {
             setSettings(null);
             setPendingPreset(id);
@@ -226,7 +230,7 @@ export function AllocationClient({
               variant="destructive"
               onClick={() => {
                 setConfirmDelete(false);
-                actionToast(deleteAllocationPlan(), {
+                actionToast(actions.deleteAllocationPlan(), {
                   loading: "Menghapus rencana...",
                   success: "Rencana alokasi dihapus",
                 });
@@ -246,6 +250,7 @@ export function AllocationClient({
           periodText={periodText}
           periodNoun={periodNoun(payday)}
           current={overview.income.used}
+          actions={actions}
         />
       )}
 
@@ -254,6 +259,7 @@ export function AllocationClient({
           category={limitFor}
           onOpenChange={(o) => !o && setLimitFor(null)}
           noun={periodNoun(payday)}
+          actions={actions}
         />
       )}
 
@@ -400,10 +406,12 @@ function CategoryLimitDialog({
   category,
   onOpenChange,
   noun,
+  actions,
 }: {
   category: AllocationCategoryProgress;
   onOpenChange: (open: boolean) => void;
   noun: "bulan" | "periode";
+  actions: AllocationActions;
 }) {
   const {
     register,
@@ -419,7 +427,7 @@ function CategoryLimitDialog({
 
   function onSubmit(data: CategoryLimitInput) {
     onOpenChange(false);
-    actionToast(setCategoryLimit(data), {
+    actionToast(actions.setCategoryLimit(data), {
       loading: "Menyimpan...",
       success: `Batas ${category.name} disimpan`,
     });
@@ -427,7 +435,7 @@ function CategoryLimitDialog({
 
   function onClear() {
     onOpenChange(false);
-    actionToast(clearCategoryLimit(category.categoryId), {
+    actionToast(actions.clearCategoryLimit(category.categoryId), {
       loading: "Menghapus batas...",
       success: `Batas ${category.name} dihapus`,
     });
@@ -485,6 +493,7 @@ function IncomeCard({
   overview,
   incomeCategories,
   incomeCategoryIds,
+  actions,
   onEditOverride,
   onPickCategories,
 }: {
@@ -493,6 +502,7 @@ function IncomeCard({
   overview: AllocationOverview;
   incomeCategories: Category[];
   incomeCategoryIds: string[];
+  actions: AllocationActions;
   onEditOverride: () => void;
   onPickCategories: () => void;
 }) {
@@ -502,7 +512,7 @@ function IncomeCard({
     .map((c) => c.name);
 
   function resetOverride() {
-    actionToast(clearAllocationIncomeOverride(month), {
+    actionToast(actions.clearAllocationIncomeOverride(month), {
       loading: "Mengembalikan...",
       success: "Kembali memakai hitungan otomatis",
     });
@@ -652,6 +662,7 @@ function OverrideDialog({
   periodText,
   periodNoun,
   current,
+  actions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -659,6 +670,7 @@ function OverrideDialog({
   periodText: string;
   periodNoun: "bulan" | "periode";
   current: number;
+  actions: AllocationActions;
 }) {
   const {
     register,
@@ -671,7 +683,7 @@ function OverrideDialog({
 
   function onSubmit(data: AllocationOverrideInput) {
     onOpenChange(false);
-    actionToast(setAllocationIncomeOverride(data), {
+    actionToast(actions.setAllocationIncomeOverride(data), {
       loading: "Menyimpan...",
       success: "Nominal pemasukan disimpan",
     });

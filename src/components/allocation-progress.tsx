@@ -1,6 +1,6 @@
 import { formatIDR } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import type { AllocationBucketProgress } from "@/db/queries";
+import type { AllocationBucketProgress } from "@/lib/allocation-calc";
 
 // Bar tipis berisi proporsi tiap pos, dipakai berulang (pilihan preset,
 // kartu pemasukan, dashboard) sebagai penanda visual fitur alokasi.

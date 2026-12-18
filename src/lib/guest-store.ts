@@ -15,11 +15,23 @@
 // EMPTY_SNAPSHOT yang tetap, baru diganti data asli setelah hydrate.
 import { useSyncExternalStore } from "react";
 import type {
+  AllocationBucket,
+  AllocationCategoryLink,
+  AllocationIncomeCategory,
+  AllocationIncomeOverride,
+  AllocationWalletLink,
   Category,
+  CategoryLimit,
+  Goal,
+  RecurringRule,
+  Split,
+  SplitMember,
+  SplitPayment,
   Transaction,
   TransactionType,
   Wallet,
 } from "@/db/schema";
+import type { PaydayPlan } from "@/lib/period";
 import type { TransactionFilters, TransactionRow, WalletWithBalance } from "@/db/queries";
 import type { ActionResult } from "@/lib/action-toast";
 import { DEFAULT_CATEGORIES } from "@/lib/default-categories";
@@ -39,34 +51,264 @@ import {
 import {
   adjustBalanceSchema,
   categorySchema,
+  deletedTransactionsSchema,
   guestImportSchema,
   transactionSchema,
   walletSchema,
   type AdjustBalanceInput,
   type CategoryInput,
+  type DeletedTransactions,
+  type GuestImportData,
   type TransactionInput,
   type WalletInput,
 } from "@/lib/zod-schemas";
 
 const STORAGE_KEY = "duitku-guest-data";
-const GUEST_USER_ID = "guest";
+export const GUEST_USER_ID = "guest";
 
+// Isi localStorage meniru tabel-tabel di src/db/schema.ts: satu array per
+// tabel dengan bentuk baris yang sama (userId selalu GUEST_USER_ID), supaya
+// logika hitung dan migrasi ke akun bisa memakai bentuk data yang sama.
 export type GuestData = {
   wallets: Wallet[];
   categories: Category[];
   transactions: Transaction[];
+  recurringRules: RecurringRule[];
+  goals: Goal[];
+  splits: Split[];
+  splitMembers: SplitMember[];
+  splitPayments: SplitPayment[];
+  allocationBuckets: AllocationBucket[];
+  allocationCategoryLinks: AllocationCategoryLink[];
+  allocationWalletLinks: AllocationWalletLink[];
+  allocationIncomeCategories: AllocationIncomeCategory[];
+  categoryLimits: CategoryLimit[];
+  allocationIncomeOverrides: AllocationIncomeOverride[];
+  // tanggal gajian + tanggal mulai khusus per periode (kunci "YYYY-MM")
+  settings: { paydayDay: number; paydayOverrides: Record<string, string> };
+  // Jatah jajan; null = belum diatur
+  snack: { monthlyLimit: number; categoryIds: string[] } | null;
 };
 
-const EMPTY_SNAPSHOT: GuestData = { wallets: [], categories: [], transactions: [] };
+// Ditulis dengan literal baru tiap panggilan supaya array kosong tidak
+// dipakai bersama antar-snapshot (komponen boleh menganggapnya immutable).
+function emptyGuestData(): GuestData {
+  return {
+    wallets: [],
+    categories: [],
+    transactions: [],
+    recurringRules: [],
+    goals: [],
+    splits: [],
+    splitMembers: [],
+    splitPayments: [],
+    allocationBuckets: [],
+    allocationCategoryLinks: [],
+    allocationWalletLinks: [],
+    allocationIncomeCategories: [],
+    categoryLimits: [],
+    allocationIncomeOverrides: [],
+    settings: { paydayDay: 1, paydayOverrides: {} },
+    snack: null,
+  };
+}
+
+const EMPTY_SNAPSHOT: GuestData = emptyGuestData();
 
 function makeId(): string {
   return crypto.randomUUID();
 }
 
+export { makeId as makeGuestId };
+
+// Data lama di localStorage (sebelum fitur lain ada) hanya punya tiga
+// array; isi sisanya dengan nilai kosong supaya semua halaman aman dibaca.
+export function normalizeGuestData(raw: Partial<GuestData>): GuestData {
+  const base = emptyGuestData();
+  const merged = { ...base, ...raw } as GuestData;
+  merged.settings = { ...base.settings, ...(raw.settings ?? {}) };
+  merged.settings.paydayOverrides = { ...(raw.settings?.paydayOverrides ?? {}) };
+  merged.snack = raw.snack ?? null;
+  return pruneGuestData(merged);
+}
+
+// Meniru aturan foreign key di DB (cascade / set null) supaya data tidak
+// pernah punya referensi menggantung, apa pun yang menghapus atau mengubah
+// baris. Dijalankan di setiap commit() dan saat membaca data. Mengembalikan
+// data yang sama (referensi sama) kalau tidak ada yang perlu dibersihkan.
+export function pruneGuestData(data: GuestData): GuestData {
+  let d = data;
+  const set = (patch: Partial<GuestData>) => {
+    d = { ...d, ...patch };
+  };
+
+  // 1. transaksi: dompet (atau dompet tujuan) hilang -> hapus; kategori
+  //    hilang -> kosongkan; biaya admin yatim -> hapus (cascade feeForId)
+  const walletIds = new Set(d.wallets.map((w) => w.id));
+  const categoryIds = new Set(d.categories.map((c) => c.id));
+  let txs = d.transactions;
+  const badTx = txs.some(
+    (t) =>
+      !walletIds.has(t.walletId) ||
+      (t.transferToWalletId && !walletIds.has(t.transferToWalletId)) ||
+      (t.categoryId && !categoryIds.has(t.categoryId))
+  );
+  if (badTx) {
+    txs = txs
+      .filter(
+        (t) =>
+          walletIds.has(t.walletId) &&
+          (!t.transferToWalletId || walletIds.has(t.transferToWalletId))
+      )
+      .map((t) =>
+        t.categoryId && !categoryIds.has(t.categoryId)
+          ? { ...t, categoryId: null }
+          : t
+      );
+  }
+  // biaya admin yatim: ulangi sampai stabil (induk bisa berantai hanya satu
+  // tingkat, jadi satu putaran cukup, tapi aman kalau data hasil impor aneh)
+  for (;;) {
+    const ids = new Set(txs.map((t) => t.id));
+    const next = txs.filter((t) => !t.feeForId || ids.has(t.feeForId));
+    if (next.length === txs.length) break;
+    txs = next;
+  }
+  if (txs !== d.transactions) set({ transactions: txs });
+  const txIds = new Set(d.transactions.map((t) => t.id));
+
+  // 2. jadwal berulang
+  if (
+    d.recurringRules.some(
+      (r) =>
+        !walletIds.has(r.walletId) ||
+        (r.transferToWalletId && !walletIds.has(r.transferToWalletId)) ||
+        (r.categoryId && !categoryIds.has(r.categoryId))
+    )
+  ) {
+    set({
+      recurringRules: d.recurringRules
+        .filter(
+          (r) =>
+            walletIds.has(r.walletId) &&
+            (!r.transferToWalletId || walletIds.has(r.transferToWalletId))
+        )
+        .map((r) =>
+          r.categoryId && !categoryIds.has(r.categoryId)
+            ? { ...r, categoryId: null }
+            : r
+        ),
+    });
+  }
+
+  // 3. impian: dompet hilang -> lepas (set null)
+  if (d.goals.some((g) => g.walletId && !walletIds.has(g.walletId))) {
+    set({
+      goals: d.goals.map((g) =>
+        g.walletId && !walletIds.has(g.walletId) ? { ...g, walletId: null } : g
+      ),
+    });
+  }
+
+  // 4. talangan: dompet / transaksi hilang -> lepas (set null); anggota
+  //    tanpa talangan -> hapus; pembayaran tanpa anggota atau tanpa transaksi
+  //    yang dirujuknya -> hapus
+  if (
+    d.splits.some(
+      (s) =>
+        (s.walletId && !walletIds.has(s.walletId)) ||
+        (s.transactionId && !txIds.has(s.transactionId))
+    )
+  ) {
+    set({
+      splits: d.splits.map((s) => ({
+        ...s,
+        walletId: s.walletId && !walletIds.has(s.walletId) ? null : s.walletId,
+        transactionId:
+          s.transactionId && !txIds.has(s.transactionId) ? null : s.transactionId,
+      })),
+    });
+  }
+  const splitIds = new Set(d.splits.map((s) => s.id));
+  if (d.splitMembers.some((m) => !splitIds.has(m.splitId))) {
+    set({ splitMembers: d.splitMembers.filter((m) => splitIds.has(m.splitId)) });
+  }
+  const memberIds = new Set(d.splitMembers.map((m) => m.id));
+  if (
+    d.splitPayments.some(
+      (p) => !memberIds.has(p.memberId) || (p.transactionId && !txIds.has(p.transactionId))
+    )
+  ) {
+    set({
+      splitPayments: d.splitPayments.filter(
+        (p) => memberIds.has(p.memberId) && (!p.transactionId || txIds.has(p.transactionId))
+      ),
+    });
+  }
+
+  // 5. Alokasi
+  const bucketIds = new Set(d.allocationBuckets.map((b) => b.id));
+  if (
+    d.allocationCategoryLinks.some(
+      (l) => !categoryIds.has(l.categoryId) || !bucketIds.has(l.bucketId)
+    )
+  ) {
+    set({
+      allocationCategoryLinks: d.allocationCategoryLinks.filter(
+        (l) => categoryIds.has(l.categoryId) && bucketIds.has(l.bucketId)
+      ),
+    });
+  }
+  if (
+    d.allocationWalletLinks.some(
+      (l) => !walletIds.has(l.walletId) || !bucketIds.has(l.bucketId)
+    )
+  ) {
+    set({
+      allocationWalletLinks: d.allocationWalletLinks.filter(
+        (l) => walletIds.has(l.walletId) && bucketIds.has(l.bucketId)
+      ),
+    });
+  }
+  if (d.allocationIncomeCategories.some((l) => !categoryIds.has(l.categoryId))) {
+    set({
+      allocationIncomeCategories: d.allocationIncomeCategories.filter((l) =>
+        categoryIds.has(l.categoryId)
+      ),
+    });
+  }
+  if (d.categoryLimits.some((l) => !categoryIds.has(l.categoryId))) {
+    set({
+      categoryLimits: d.categoryLimits.filter((l) => categoryIds.has(l.categoryId)),
+    });
+  }
+
+  // 6. jatah jajan: kategori hilang -> dibuang dari daftar
+  if (d.snack && d.snack.categoryIds.some((id) => !categoryIds.has(id))) {
+    set({
+      snack: {
+        ...d.snack,
+        categoryIds: d.snack.categoryIds.filter((id) => categoryIds.has(id)),
+      },
+    });
+  }
+
+  return d;
+}
+
+// Tanggal gajian dan tanggal mulai khusus tiap periode, bentuk yang dipakai
+// src/lib/period.ts.
+export function computeGuestPayday(data: GuestData): PaydayPlan {
+  return {
+    day: data.settings.paydayDay,
+    overrides: data.settings.paydayOverrides,
+  };
+}
+
 function freshData(): GuestData {
   const now = new Date();
   return {
-    wallets: [],
+    ...emptyGuestData(),
     categories: DEFAULT_CATEGORIES.map((c) => ({
       id: makeId(),
       userId: GUEST_USER_ID,
@@ -77,7 +319,6 @@ function freshData(): GuestData {
       isDefault: true,
       createdAt: now,
     })),
-    transactions: [],
   };
 }
 
@@ -100,7 +341,7 @@ function readFromStorage(): GuestData {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
       return fresh;
     }
-    return JSON.parse(raw, reviveDates) as GuestData;
+    return normalizeGuestData(JSON.parse(raw, reviveDates) as Partial<GuestData>);
   } catch {
     const fresh = freshData();
     localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
@@ -120,11 +361,22 @@ export function loadGuestData(): GuestData {
 // useSyncExternalStore mendeteksi perubahan lewat Object.is, lalu simpan
 // ke localStorage & beri tahu semua pemakai useGuestData().
 function commit(data: GuestData) {
-  cache = data;
+  const clean = pruneGuestData(data);
+  cache = clean;
   if (typeof window !== "undefined") {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(clean));
   }
   listeners.forEach((l) => l());
+}
+
+// Dipakai modul fitur di src/lib/guest/*: ubah data lewat fungsi murni yang
+// menerima data sekarang dan mengembalikan data baru (jangan mutasi in place).
+export function commitGuestData(data: GuestData) {
+  commit(data);
+}
+
+export function updateGuestData(fn: (current: GuestData) => GuestData) {
+  commit(fn(loadGuestData()));
 }
 
 function subscribeGuestData(callback: () => void): () => void {
@@ -153,8 +405,19 @@ export function hasGuestData(): boolean {
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return false;
   try {
-    const data = JSON.parse(raw) as GuestData;
-    return data.wallets.length > 0 || data.transactions.length > 0;
+    const data = JSON.parse(raw) as Partial<GuestData>;
+    return (
+      (data.wallets?.length ?? 0) > 0 ||
+      (data.transactions?.length ?? 0) > 0 ||
+      (data.goals?.length ?? 0) > 0 ||
+      (data.recurringRules?.length ?? 0) > 0 ||
+      (data.splits?.length ?? 0) > 0 ||
+      (data.allocationBuckets?.length ?? 0) > 0 ||
+      (data.categoryLimits?.length ?? 0) > 0 ||
+      (data.settings?.paydayDay ?? 1) > 1 ||
+      Object.keys(data.settings?.paydayOverrides ?? {}).length > 0 ||
+      !!data.snack
+    );
   } catch {
     return false;
   }
@@ -237,8 +500,8 @@ export async function updateGuestWallet(
   return { success: true };
 }
 
-// Pemakaian tiap dompet (mode tanpa akun tidak punya impian, Alokasi, atau
-// jadwal berulang, jadi hanya transaksi dan transfer yang dihitung)
+// Pemakaian tiap dompet oleh data lain (sama dengan getWalletUsage di
+// src/db/queries.ts)
 export function computeWalletUsage(data: GuestData): Record<string, WalletUsage> {
   const usage: Record<string, WalletUsage> = {};
   const of = (id: string) => (usage[id] ??= { ...EMPTY_WALLET_USAGE });
@@ -249,6 +512,14 @@ export function computeWalletUsage(data: GuestData): Record<string, WalletUsage>
     } else {
       of(t.walletId).transactions += 1;
     }
+  }
+  for (const g of data.goals) {
+    if (g.walletId) of(g.walletId).goals += 1;
+  }
+  for (const l of data.allocationWalletLinks) of(l.walletId).buckets += 1;
+  for (const r of data.recurringRules) {
+    of(r.walletId).recurring += 1;
+    if (r.transferToWalletId) of(r.transferToWalletId).recurring += 1;
   }
   return usage;
 }
@@ -487,38 +758,142 @@ export async function updateGuestTransaction(
   return { success: true };
 }
 
+// Menghapus transaksi beserta biaya admin yang menempel, dan mengembalikan
+// isinya (snapshot) supaya bisa diurungkan lewat restoreGuestTransactions.
+// Bentuk snapshot sama dengan deleteTransaction di src/actions/transactions.ts,
+// termasuk pembayaran dan tautan Talangan yang ikut putus.
 export async function deleteGuestTransaction(
   id: string
-): Promise<ActionResult & { snapshot?: Transaction[] }> {
+): Promise<{ success: true; snapshot?: DeletedTransactions }> {
   const current = loadGuestData();
+  const parent = current.transactions.find((t) => t.id === id);
+  if (!parent) return { success: true };
+
   // biaya admin yang menempel ikut terhapus (meniru cascade di DB)
-  const removed = current.transactions.filter(
-    (t) => t.id === id || t.feeForId === id
-  );
+  const rows = [parent, ...current.transactions.filter((t) => t.feeForId === id)];
+  const ids = new Set(rows.map((r) => r.id));
+
+  const snapshot: DeletedTransactions = {
+    transactions: rows.map((r) => ({
+      id: r.id,
+      walletId: r.walletId,
+      categoryId: r.categoryId,
+      type: r.type,
+      amount: r.amount,
+      date: r.date,
+      note: r.note,
+      transferToWalletId: r.transferToWalletId,
+      feeForId: r.feeForId,
+      createdAt: r.createdAt.toISOString(),
+    })),
+    splitLinks: current.splits.flatMap((s) =>
+      s.transactionId && ids.has(s.transactionId)
+        ? [{ splitId: s.id, transactionId: s.transactionId }]
+        : []
+    ),
+    payments: current.splitPayments.flatMap((p) =>
+      p.transactionId && ids.has(p.transactionId)
+        ? [
+            {
+              id: p.id,
+              memberId: p.memberId,
+              amount: p.amount,
+              date: p.date,
+              transactionId: p.transactionId,
+            },
+          ]
+        : []
+    ),
+  };
+
+  // pembayaran Talangan ikut hilang dan tautan Talangan dilepas lewat
+  // pruneGuestData (meniru cascade / set null di DB)
   commit({
     ...current,
-    transactions: current.transactions.filter(
-      (t) => t.id !== id && t.feeForId !== id
-    ),
+    transactions: current.transactions.filter((t) => !ids.has(t.id)),
   });
-  return { success: true, snapshot: removed };
+  return { success: true, snapshot };
 }
 
-// Urungkan hapus di mode tanpa akun: kembalikan baris yang tadi dibuang
+// Urungkan hapus di mode tanpa akun. Aturan dan pesan errornya sama dengan
+// restoreTransactions di src/actions/transactions.ts: isi snapshot divalidasi
+// ulang, dan sambungan ke Talangan hanya dipulihkan kalau Talangannya masih ada.
 export async function restoreGuestTransactions(
-  removed: Transaction[]
+  raw: unknown
 ): Promise<ActionResult> {
+  const parsed = deletedTransactionsSchema.safeParse(raw);
+  if (!parsed.success) return { error: "Data tidak valid" };
+  const snap = parsed.data;
   const current = loadGuestData();
-  const existing = new Set(current.transactions.map((t) => t.id));
+
   const walletIds = new Set(current.wallets.map((w) => w.id));
-  const back = removed.filter(
-    (t) =>
-      !existing.has(t.id) &&
-      walletIds.has(t.walletId) &&
-      (!t.transferToWalletId || walletIds.has(t.transferToWalletId))
-  );
-  if (back.length === 0) return { error: "Tidak bisa dipulihkan" };
-  commit({ ...current, transactions: [...current.transactions, ...back] });
+  for (const t of snap.transactions) {
+    if (
+      !walletIds.has(t.walletId) ||
+      (t.transferToWalletId && !walletIds.has(t.transferToWalletId))
+    ) {
+      return { error: "Dompetnya sudah dihapus, transaksi tidak bisa dipulihkan" };
+    }
+  }
+
+  const categoryIds = new Set(current.categories.map((c) => c.id));
+  const snapIds = new Set(snap.transactions.map((t) => t.id));
+  const existing = new Set(current.transactions.map((t) => t.id));
+  for (const t of snap.transactions) {
+    if (t.feeForId && !snapIds.has(t.feeForId) && !existing.has(t.feeForId)) {
+      return { error: "Transaksi induknya sudah tidak ada" };
+    }
+  }
+
+  // satu perintah di DB: salah satu id sudah ada berarti semuanya gagal
+  const createdAt = snap.transactions.map((t) => new Date(t.createdAt));
+  if (
+    snapIds.size !== snap.transactions.length ||
+    snap.transactions.some((t) => existing.has(t.id)) ||
+    createdAt.some((d) => Number.isNaN(d.getTime()))
+  ) {
+    return { error: "Tidak bisa dipulihkan, mungkin sudah dipulihkan" };
+  }
+
+  const restored: Transaction[] = snap.transactions.map((t, i) => ({
+    id: t.id,
+    userId: GUEST_USER_ID,
+    walletId: t.walletId,
+    categoryId: t.categoryId && categoryIds.has(t.categoryId) ? t.categoryId : null,
+    type: t.type,
+    amount: t.amount,
+    date: t.date,
+    note: t.note,
+    transferToWalletId: t.transferToWalletId,
+    feeForId: t.feeForId,
+    createdAt: createdAt[i],
+  }));
+
+  // sambungan ke Talangan (kalau orangnya atau Talangannya sudah dihapus,
+  // dilewati); pembayaran yang id-nya sudah ada tidak ditimpa
+  const memberIds = new Set(current.splitMembers.map((m) => m.id));
+  const paymentIds = new Set(current.splitPayments.map((p) => p.id));
+  const payments = snap.payments
+    .filter((p) => memberIds.has(p.memberId) && !paymentIds.has(p.id))
+    .map((p) => ({
+      id: p.id,
+      memberId: p.memberId,
+      userId: GUEST_USER_ID,
+      amount: p.amount,
+      date: p.date,
+      transactionId: p.transactionId,
+      createdAt: new Date(),
+    }));
+  const links = new Map(snap.splitLinks.map((l) => [l.splitId, l.transactionId]));
+
+  commit({
+    ...current,
+    transactions: [...current.transactions, ...restored],
+    splits: current.splits.map((s) =>
+      links.has(s.id) ? { ...s, transactionId: links.get(s.id)! } : s
+    ),
+    splitPayments: [...current.splitPayments, ...payments],
+  });
   return { success: true };
 }
 
@@ -713,13 +1088,55 @@ export function downloadGuestTransactionsCsv(filters: TransactionFilters = {}) {
   );
 }
 
+// Ubah hasil guestImportSchema menjadi GuestData: userId diisi GUEST_USER_ID,
+// createdAt dijadikan Date (kosong atau rusak -> sekarang). Referensi
+// menggantung dibersihkan lewat normalizeGuestData (pruneGuestData), jadi
+// aturan FK-nya sama persis dengan yang berlaku di setiap commit().
+export function guestDataFromImport(d: GuestImportData): GuestData {
+  const now = new Date();
+  const meta = <T extends { createdAt?: string }>(r: T) => ({
+    ...r,
+    userId: GUEST_USER_ID,
+    createdAt: r.createdAt ? new Date(r.createdAt) : now,
+  });
+  const owned = <T extends object>(r: T) => ({ ...r, userId: GUEST_USER_ID });
+
+  return normalizeGuestData({
+    wallets: d.wallets.map(meta),
+    categories: d.categories.map(meta),
+    transactions: d.transactions.map(meta),
+    recurringRules: d.recurringRules.map(meta),
+    goals: d.goals.map(meta),
+    splits: d.splits.map(meta),
+    splitMembers: d.splitMembers.map(meta),
+    splitPayments: d.splitPayments.map(meta),
+    allocationBuckets: d.allocationBuckets.map(meta),
+    allocationCategoryLinks: d.allocationCategoryLinks.map(owned),
+    allocationWalletLinks: d.allocationWalletLinks.map(owned),
+    allocationIncomeCategories: d.allocationIncomeCategories.map(owned),
+    categoryLimits: d.categoryLimits.map(owned),
+    allocationIncomeOverrides: d.allocationIncomeOverrides.map(meta),
+    settings: d.settings,
+    snack: d.snack,
+  });
+}
+
+// Batas ukuran teks file cadangan sebelum di-parse (kira-kira 50 ribu
+// transaksi); lebih dari ini hampir pasti bukan cadangan DuitKu.
+const MAX_BACKUP_CHARS = 40_000_000;
+
 // Baca file cadangan (hasil downloadGuestDataJson) tanpa langsung menimpa
 // data, supaya UI bisa menampilkan isinya dulu untuk dikonfirmasi.
 // Divalidasi ketat: file bisa berasal dari mana saja, dan data yang rusak di
-// localStorage akan merusak semua halaman mode tanpa akun.
+// localStorage akan merusak semua halaman mode tanpa akun. Cadangan lama
+// (hanya dompet, kategori, transaksi) tetap terbaca; bidang yang tidak ada
+// jadi kosong.
 export function readGuestBackup(
   json: string
 ): { data: GuestData } | { error: string } {
+  if (json.length > MAX_BACKUP_CHARS) {
+    return { error: "File terlalu besar untuk berupa cadangan DuitKu." };
+  }
   let raw: unknown;
   try {
     raw = JSON.parse(json);
@@ -730,53 +1147,7 @@ export function readGuestBackup(
   if (!parsed.success) {
     return { error: "Isi file tidak sesuai format cadangan DuitKu." };
   }
-
-  const createdAtOf = (item: unknown) => {
-    const value = (item as { createdAt?: unknown })?.createdAt;
-    const date = typeof value === "string" ? new Date(value) : null;
-    return date && !Number.isNaN(date.getTime()) ? date : new Date();
-  };
-  const rawData = raw as Record<"wallets" | "categories" | "transactions", unknown[]>;
-
-  const wallets: Wallet[] = parsed.data.wallets.map((w, i) => ({
-    ...w,
-    userId: GUEST_USER_ID,
-    createdAt: createdAtOf(rawData.wallets[i]),
-  }));
-  const categories: Category[] = parsed.data.categories.map((c, i) => ({
-    ...c,
-    userId: GUEST_USER_ID,
-    createdAt: createdAtOf(rawData.categories[i]),
-  }));
-
-  // buang transaksi yang dompetnya tidak ada di file, dan kosongkan kategori
-  // yang tidak ada, supaya tidak ada referensi menggantung
-  const walletIds = new Set(wallets.map((w) => w.id));
-  const categoryIds = new Set(categories.map((c) => c.id));
-  const transactions: Transaction[] = parsed.data.transactions
-    .map((t, i) => ({
-      ...t,
-      userId: GUEST_USER_ID,
-      createdAt: createdAtOf(rawData.transactions[i]),
-    }))
-    .filter(
-      (t) =>
-        walletIds.has(t.walletId) &&
-        (!t.transferToWalletId || walletIds.has(t.transferToWalletId))
-    )
-    .map((t) => ({
-      ...t,
-      feeForId: t.feeForId ?? null,
-      categoryId:
-        t.categoryId && !categoryIds.has(t.categoryId) ? null : t.categoryId,
-    }));
-  // biaya admin yang induknya tidak ikut terpulihkan dibuang juga
-  const keptIds = new Set(transactions.map((t) => t.id));
-  const consistent = transactions.filter(
-    (t) => !t.feeForId || keptIds.has(t.feeForId)
-  );
-
-  return { data: { wallets, categories, transactions: consistent } };
+  return { data: guestDataFromImport(parsed.data) };
 }
 
 // Menimpa seluruh data mode tanpa akun di browser ini dengan isi cadangan.

@@ -1,0 +1,244 @@
+// Penyusun data halaman Laporan, dipakai bersama oleh versi akun (query ke
+// database) dan versi tamu (data di localStorage) supaya angka, insight, dan
+// aturan "periode mana yang dianalisis" tidak bisa berbeda. Hanya logika
+// murni di sini: pengambilan datanya tetap di masing-masing sisi.
+import { formatDate, formatIDR } from "@/lib/format";
+import { addDays, countWeekdays } from "@/lib/snack";
+import {
+  daysBetweenInclusive,
+  isCustomPeriod,
+  periodKeyOf,
+  periodLabel,
+  periodLength,
+  periodNoun,
+  periodRange,
+  periodShortLabel,
+  shiftPeriodKey,
+  type PaydayPlan,
+} from "@/lib/period";
+import { buildInsights, type Insight } from "@/lib/insights";
+
+export type ReportRange = { start: string; end: string };
+
+// Jendela kebiasaan hari pertama periode (setelah gajian) untuk insight
+export const REPORT_EARLY_DAYS = 7;
+
+// Periode yang dilaporkan beserta semua turunannya. `month` adalah kunci
+// periode ("YYYY-MM" = bulan tempat periode dimulai), sama seperti halaman
+// Alokasi.
+export function resolveReportPeriod(
+  monthParam: string | undefined,
+  today: string,
+  payday: PaydayPlan
+) {
+  const currentKey = periodKeyOf(today, payday);
+  const month = /^\d{4}-\d{2}$/.test(monthParam ?? "")
+    ? (monthParam as string)
+    : currentKey;
+  const prevMonth = shiftPeriodKey(month, -1);
+  const range = periodRange(month, payday);
+  const prevRange = periodRange(prevMonth, payday);
+  const noun = periodNoun(payday);
+
+  const isCurrentMonth = month === currentKey;
+  // periode yang belum terjadi tidak punya kebiasaan untuk dianalisis; tanpa
+  // pengecualian ini jendela 91 hari akan menyedot transaksi periode berjalan
+  const isFutureMonth = month > currentKey;
+
+  // Pola per hari memakai 91 hari (13 minggu) yang berakhir hari ini, atau
+  // akhir periode untuk periode yang sudah lewat, supaya tiap hari dalam
+  // seminggu muncul tepat 13 kali.
+  const windowEnd = isCurrentMonth ? today : range.end;
+  const windowStart = addDays(windowEnd, -90);
+  const earlyRange: ReportRange = {
+    start: range.start,
+    end: addDays(range.start, REPORT_EARLY_DAYS - 1),
+  };
+
+  return {
+    today,
+    payday,
+    month,
+    prevMonth,
+    range,
+    prevRange,
+    noun,
+    Noun: noun === "bulan" ? "Bulan" : "Periode",
+    label: periodLabel(month, payday),
+    custom: isCustomPeriod(payday),
+    isCurrentMonth,
+    isFutureMonth,
+    windowStart,
+    windowEnd,
+    earlyRange,
+  };
+}
+
+export type ReportPeriod = ReturnType<typeof resolveReportPeriod>;
+
+type Summary = { income: number; expense: number; repaid: number };
+type CategoryRow = {
+  categoryId: string | null;
+  name: string;
+  color: string;
+  total: number;
+};
+
+// Hasil semua query laporan. Yang bergantung pada periode (lihat
+// resolveReportPeriod) dikirim null / kosong kalau tidak relevan.
+export type ReportInputs = {
+  summary: Summary;
+  prevSummary: Summary;
+  expenseByCategory: CategoryRow[];
+  prevExpenseByCategory: CategoryRow[];
+  incomeByCategory: CategoryRow[];
+  trend: { month: string; income: number; expense: number }[];
+  snackPlan: { limit: number; categoryIds: string[] } | null;
+  // null = belum ada dompet tabungan terhubung, atau periode belum terjadi
+  savedToSavings: number | null;
+  // hanya untuk periode berjalan
+  wallets: { balance: number }[] | null;
+  dailyExpense: { perDay: number; days: number } | null;
+  weekdayRows: { dow: number; total: number }[];
+  snackSpending: { spentMonth: number; count: number } | null;
+  earlySummary: { expense: number } | null;
+  biggest: {
+    amount: number;
+    categoryName: string;
+    date: string;
+    note: string | null;
+  } | null;
+};
+
+export type ReportViewData = {
+  month: string;
+  label: string;
+  noun: "bulan" | "periode";
+  Noun: string;
+  custom: boolean;
+  today: string;
+  summary: Summary;
+  prevSummary: Summary;
+  savedToSavings: number | null;
+  // null = tidak ditampilkan (bukan periode berjalan, atau saldo tak positif)
+  runway: {
+    days: number;
+    totalBalance: number;
+    dailyExpense: { perDay: number; days: number };
+  } | null;
+  insights: Insight[];
+  hasSnackPlan: boolean;
+  trend: { month: string; income: number; expense: number; label?: string }[];
+  expenseByCategory: CategoryRow[];
+  incomeByCategory: CategoryRow[];
+};
+
+export function buildReportView(
+  p: ReportPeriod,
+  input: ReportInputs
+): ReportViewData {
+  const {
+    summary,
+    prevSummary,
+    expenseByCategory,
+    prevExpenseByCategory,
+    snackPlan,
+    wallets,
+    dailyExpense,
+  } = input;
+
+  const totalBalance = wallets
+    ? wallets.reduce((sum, w) => sum + w.balance, 0)
+    : 0;
+  const runwayDays =
+    dailyExpense && totalBalance > 0
+      ? Math.floor(totalBalance / dailyExpense.perDay)
+      : null;
+
+  const monthDays = periodLength(p.month, p.payday);
+  const occurrences = countWeekdays(p.windowStart, p.windowEnd);
+  const totalsByDow = new Map(input.weekdayRows.map((r) => [r.dow, r.total]));
+  const { snackSpending, earlySummary, biggest } = input;
+
+  const insights = p.isFutureMonth
+    ? []
+    : buildInsights({
+        money: formatIDR,
+        monthLabel: p.label,
+        noun: p.noun,
+        isCurrentMonth: p.isCurrentMonth,
+        daysElapsed: p.isCurrentMonth
+          ? daysBetweenInclusive(p.range.start, p.today)
+          : monthDays,
+        daysInMonth: monthDays,
+        totalExpense: summary.expense,
+        prevTotalExpense: prevSummary.expense,
+        byCategory: expenseByCategory.map((c) => ({
+          id: c.categoryId,
+          name: c.name,
+          total: c.total,
+        })),
+        prevByCategory: prevExpenseByCategory.map((c) => ({
+          id: c.categoryId,
+          name: c.name,
+          total: c.total,
+        })),
+        weekday: {
+          scopeLabel: snackPlan ? "jajan" : "pengeluaran",
+          windowLabel: p.isCurrentMonth
+            ? "13 minggu terakhir"
+            : `13 minggu sampai akhir ${p.label}`,
+          rows: occurrences.map((occ, dow) => ({
+            dow,
+            total: totalsByDow.get(dow) ?? 0,
+            occurrences: occ,
+          })),
+        },
+        early: earlySummary
+          ? {
+              spent: earlySummary.expense,
+              days: REPORT_EARLY_DAYS,
+              afterPayday: p.custom,
+            }
+          : null,
+        biggest: biggest
+          ? {
+              amount: biggest.amount,
+              categoryName: biggest.categoryName,
+              dateLabel: formatDate(biggest.date),
+              note: biggest.note,
+            }
+          : null,
+        snack:
+          snackPlan && snackSpending
+            ? {
+                limit: snackPlan.limit,
+                spentMonth: snackSpending.spentMonth,
+                count: snackSpending.count,
+              }
+            : null,
+      });
+
+  return {
+    month: p.month,
+    label: p.label,
+    noun: p.noun,
+    Noun: p.Noun,
+    custom: p.custom,
+    today: p.today,
+    summary,
+    prevSummary,
+    savedToSavings: input.savedToSavings,
+    runway:
+      runwayDays !== null && dailyExpense
+        ? { days: runwayDays, totalBalance, dailyExpense }
+        : null,
+    insights,
+    hasSnackPlan: snackPlan !== null,
+    trend: input.trend.map((t) =>
+      p.custom ? { ...t, label: periodShortLabel(t.month, p.payday) } : t
+    ),
+    expenseByCategory,
+    incomeByCategory: input.incomeByCategory,
+  };
+}

@@ -21,6 +21,11 @@ import {
   shiftPeriodKey,
   type PaydayPlan,
 } from "@/lib/period";
+import {
+  buildAllocationOverview,
+  type AllocationOverview,
+  type AllocationPlan,
+} from "@/lib/allocation-calc";
 import { addDaysTo as shiftDate } from "@/lib/goal-pace";
 import { EMPTY_WALLET_USAGE, type WalletUsage } from "@/lib/wallet-usage";
 import {
@@ -42,7 +47,6 @@ import {
   transactions,
   userSettings,
   wallets,
-  type AllocationBucket,
   type Goal,
   type TransactionType,
   type Wallet,
@@ -537,12 +541,15 @@ export async function getSpendingByWeekday(
 
 // ---------- Alokasi pendapatan ----------
 
-export type AllocationPlan = {
-  buckets: AllocationBucket[];
-  categoryLinks: { categoryId: string; bucketId: string }[];
-  walletLinks: { walletId: string; bucketId: string }[];
-  incomeCategoryIds: string[];
-};
+// Tipe dan hitungan murninya ada di src/lib/allocation-calc.ts supaya mode
+// tanpa akun memakai kode yang sama; diekspor ulang dari sini agar pemanggil
+// lama tidak perlu berubah.
+export type {
+  AllocationBucketProgress,
+  AllocationCategoryProgress,
+  AllocationOverview,
+  AllocationPlan,
+} from "@/lib/allocation-calc";
 
 export async function getAllocationPlan(userId: string): Promise<AllocationPlan> {
   const [buckets, categoryLinks, walletLinks, incomeCategories] =
@@ -579,44 +586,10 @@ export async function getAllocationPlan(userId: string): Promise<AllocationPlan>
   };
 }
 
-export type AllocationCategoryProgress = {
-  categoryId: string;
-  name: string;
-  color: string;
-  icon: string;
-  spent: number;
-  // batas per bulan (pengganti Budget lama), null = tanpa batas
-  limit: number | null;
-};
-
-export type AllocationBucketProgress = AllocationBucket & {
-  planned: number;
-  actual: number;
-  // jumlah kategori (pos pengeluaran) atau dompet (pos tabungan) yang terpetakan
-  linkedCount: number;
-  // rincian kategori, hanya untuk pos pengeluaran
-  categories: AllocationCategoryProgress[];
-};
-
-export type AllocationOverview = {
-  hasPlan: boolean;
-  income: {
-    auto: number;
-    override: number | null;
-    used: number;
-    sourceCount: number;
-  };
-  buckets: AllocationBucketProgress[];
-  unmapped: { total: number; items: { name: string; total: number }[] };
-};
-
 // Rencana vs realisasi satu periode (bulan kalender, atau rentang gajian
-// kalau tanggal gajian bukan 1):
-// - pemasukan = transaksi income periode itu di kategori terpilih (atau override)
-// - pos pengeluaran = expense periode itu di kategori yang dipetakan ke pos
-// - pos tabungan = transfer masuk ke dompet pos dikurangi transfer keluar
-//   darinya (transfer antar dompet dalam pos yang sama tidak dihitung)
-// Transaksi adjustment tidak ikut karena semua filter di sini per-tipe.
+// kalau tanggal gajian bukan 1). Aturan hitungnya ada di
+// buildAllocationOverview (src/lib/allocation-calc.ts); di sini hanya
+// mengambil bahan mentahnya dari database.
 export async function getAllocationOverview(
   userId: string,
   // kunci periode: bulan tempat periode dimulai ("YYYY-MM")
@@ -627,19 +600,16 @@ export async function getAllocationOverview(
 ): Promise<AllocationOverview> {
   const p = plan ?? (await getAllocationPlan(userId));
   const range = periodRange(month, payday);
-  const emptyIncome = {
-    auto: 0,
-    override: null,
-    used: 0,
-    sourceCount: p.incomeCategoryIds.length,
-  };
   if (p.buckets.length === 0) {
-    return {
-      hasPlan: false,
-      income: emptyIncome,
-      buckets: [],
-      unmapped: { total: 0, items: [] },
-    };
+    return buildAllocationOverview({
+      plan: p,
+      incomeAuto: 0,
+      overrideAmount: null,
+      expenseByCategory: [],
+      transfers: [],
+      categories: [],
+      limits: [],
+    });
   }
 
   const [
@@ -696,96 +666,15 @@ export async function getAllocationOverview(
         .where(eq(categoryLimits.userId, userId)),
     ]);
 
-  const auto = Number(incomeRows[0]?.total ?? 0);
-  const overrideAmount = override ? Number(override.amount) : null;
-  const used = overrideAmount ?? auto;
-
-  const categoryToBucket = new Map(
-    p.categoryLinks.map((l) => [l.categoryId, l.bucketId])
-  );
-  const walletToBucket = new Map(
-    p.walletLinks.map((l) => [l.walletId, l.bucketId])
-  );
-  const expenseBucketIds = new Set(
-    p.buckets.filter((b) => b.kind === "expense").map((b) => b.id)
-  );
-
-  const actual = new Map<string, number>();
-  const unmappedItems: { name: string; total: number }[] = [];
-
-  for (const row of expenseByCategory) {
-    const bucketId = row.categoryId
-      ? categoryToBucket.get(row.categoryId)
-      : undefined;
-    if (bucketId && expenseBucketIds.has(bucketId)) {
-      actual.set(bucketId, (actual.get(bucketId) ?? 0) + row.total);
-    } else {
-      unmappedItems.push({ name: row.name, total: row.total });
-    }
-  }
-
-  for (const t of transfers) {
-    const from = walletToBucket.get(t.walletId);
-    const to = t.transferToWalletId
-      ? walletToBucket.get(t.transferToWalletId)
-      : undefined;
-    if (from === to) continue;
-    const amount = Number(t.amount);
-    if (to) actual.set(to, (actual.get(to) ?? 0) + amount);
-    if (from) actual.set(from, (actual.get(from) ?? 0) - amount);
-  }
-
-  const spentByCategory = new Map(
-    expenseByCategory
-      .filter((r) => r.categoryId)
-      .map((r) => [r.categoryId as string, r.total])
-  );
-  const limitByCategory = new Map(
-    limitRows.map((l) => [l.categoryId, Number(l.amount)])
-  );
-  const categoryById = new Map(userCategories.map((c) => [c.id, c]));
-
-  const buckets: AllocationBucketProgress[] = p.buckets.map((b) => {
-    const categoryIds = p.categoryLinks
-      .filter((l) => l.bucketId === b.id)
-      .map((l) => l.categoryId);
-    const bucketCategories: AllocationCategoryProgress[] =
-      b.kind !== "expense"
-        ? []
-        : categoryIds
-            .map((id) => categoryById.get(id))
-            .filter((c) => c !== undefined)
-            .map((c) => ({
-              categoryId: c.id,
-              name: c.name,
-              color: c.color,
-              icon: c.icon,
-              spent: spentByCategory.get(c.id) ?? 0,
-              limit: limitByCategory.get(c.id) ?? null,
-            }))
-            .sort((x, y) => y.spent - x.spent || x.name.localeCompare(y.name));
-
-    return {
-      ...b,
-      planned: Math.round((used * b.percent) / 100),
-      actual: actual.get(b.id) ?? 0,
-      linkedCount:
-        b.kind === "expense"
-          ? categoryIds.length
-          : p.walletLinks.filter((l) => l.bucketId === b.id).length,
-      categories: bucketCategories,
-    };
+  return buildAllocationOverview({
+    plan: p,
+    incomeAuto: Number(incomeRows[0]?.total ?? 0),
+    overrideAmount: override ? Number(override.amount) : null,
+    expenseByCategory,
+    transfers,
+    categories: userCategories,
+    limits: limitRows,
   });
-
-  return {
-    hasPlan: true,
-    income: { ...emptyIncome, auto, override: overrideAmount, used },
-    buckets,
-    unmapped: {
-      total: unmappedItems.reduce((s, i) => s + i.total, 0),
-      items: unmappedItems,
-    },
-  };
 }
 
 // ---------- Dompet: pemakaian oleh data lain ----------

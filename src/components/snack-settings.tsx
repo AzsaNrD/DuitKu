@@ -18,7 +18,7 @@ import { AmountInput } from "@/components/amount-input";
 import { QuickAmounts } from "@/components/quick-amounts";
 import { CategoryIcon } from "@/components/category-icon";
 import { clearSnackPlan, saveSnackPlan } from "@/actions/snack";
-import { actionToast } from "@/lib/action-toast";
+import { actionToast, type ActionResult } from "@/lib/action-toast";
 import { snackPlanSchema, type SnackPlanInput } from "@/lib/zod-schemas";
 import { cn } from "@/lib/utils";
 
@@ -39,6 +39,13 @@ const SUGGESTED_ICONS = new Set([
   "shopping-cart",
 ]);
 
+// Aksi versi mode tanpa akun; tanpa ini dipakai aksi server dan tautannya
+// mengarah ke halaman akun.
+export type SnackGuestActions = {
+  saveSnackPlan: (input: SnackPlanInput) => Promise<ActionResult>;
+  clearSnackPlan: () => Promise<ActionResult>;
+};
+
 export function SnackSettingsButton({
   categories,
   plan,
@@ -46,6 +53,7 @@ export function SnackSettingsButton({
   variant = "ghost",
   size = "sm",
   noun = "bulan",
+  guest,
 }: {
   categories: SnackCategoryOption[];
   plan: { limit: number; categoryIds: string[] } | null;
@@ -54,6 +62,7 @@ export function SnackSettingsButton({
   noun?: "bulan" | "periode";
   variant?: "ghost" | "outline" | "default";
   size?: "sm" | "default";
+  guest?: SnackGuestActions;
 }) {
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -84,6 +93,7 @@ export function SnackSettingsButton({
           categories={categories}
           plan={plan}
           noun={noun}
+          guest={guest}
         />
       )}
     </>
@@ -96,12 +106,14 @@ function SnackSettingsDialog({
   categories,
   plan,
   noun,
+  guest,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   categories: SnackCategoryOption[];
   plan: { limit: number; categoryIds: string[] } | null;
   noun: "bulan" | "periode";
+  guest?: SnackGuestActions;
 }) {
   const {
     register,
@@ -120,7 +132,8 @@ function SnackSettingsDialog({
 
   function onSubmit(data: SnackPlanInput) {
     onOpenChange(false);
-    actionToast(saveSnackPlan(data), {
+    const saveFn = guest?.saveSnackPlan ?? saveSnackPlan;
+    actionToast(saveFn(data), {
       loading: "Menyimpan jatah jajan...",
       success: plan ? "Jatah jajan diperbarui" : "Jatah jajan aktif",
     });
@@ -128,7 +141,8 @@ function SnackSettingsDialog({
 
   function onClear() {
     onOpenChange(false);
-    actionToast(clearSnackPlan(), {
+    const clearFn = guest?.clearSnackPlan ?? clearSnackPlan;
+    actionToast(clearFn(), {
       loading: "Menghapus pengaturan...",
       success: "Jatah jajan dimatikan",
     });
@@ -153,7 +167,7 @@ function SnackSettingsDialog({
             </p>
             <Button
               nativeButton={false}
-              render={<Link href="/categories" />}
+              render={<Link href={guest ? "/guest/categories" : "/categories"} />}
               className="max-sm:min-h-11"
             >
               Buka Kategori

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { actionToast } from "@/lib/action-toast";
+import { actionToast, type ActionResult } from "@/lib/action-toast";
 import {
   ArrowLeftRight,
   Pause,
@@ -56,14 +56,25 @@ const FREQUENCY_LABELS = {
   monthly: "Setiap bulan",
 } as const;
 
+// Pengganti action server untuk mode tanpa akun (localStorage); tanpa ini
+// komponen memakai action server asli.
+export type RecurringGuestActions = {
+  createRecurring: (input: RecurringInput) => Promise<ActionResult>;
+  updateRecurring: (id: string, input: RecurringInput) => Promise<ActionResult>;
+  toggleRecurring: (id: string, active: boolean) => Promise<ActionResult>;
+  deleteRecurring: (id: string) => Promise<ActionResult>;
+};
+
 export function RecurringClient({
   rules,
   wallets,
   categories,
+  guest,
 }: {
   rules: RecurringRow[];
   wallets: Wallet[];
   categories: Category[];
+  guest?: RecurringGuestActions;
 }) {
   const [open, setOpen] = useState(false);
   const [editing, setEditing] = useState<RecurringRow | null>(null);
@@ -72,14 +83,16 @@ export function RecurringClient({
   function handleDelete() {
     if (!deleting) return;
     setDeleting(null);
-    actionToast(deleteRecurring(deleting.id), {
+    const deleteFn = guest?.deleteRecurring ?? deleteRecurring;
+    actionToast(deleteFn(deleting.id), {
       loading: "Menghapus jadwal...",
       success: "Jadwal dihapus",
     });
   }
 
   function handleToggle(rule: RecurringRow) {
-    actionToast(toggleRecurring(rule.id, !rule.active), {
+    const toggleFn = guest?.toggleRecurring ?? toggleRecurring;
+    actionToast(toggleFn(rule.id, !rule.active), {
       loading: rule.active ? "Menjeda jadwal..." : "Mengaktifkan jadwal...",
       success: rule.active ? "Jadwal dijeda" : "Jadwal diaktifkan",
     });
@@ -242,6 +255,7 @@ export function RecurringClient({
           wallets={wallets}
           categories={categories}
           editing={editing}
+          guest={guest}
         />
       )}
 
@@ -275,12 +289,14 @@ function RecurringFormDialog({
   wallets,
   categories,
   editing,
+  guest,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   wallets: Pick<Wallet, "id" | "name">[];
   categories: Pick<Category, "id" | "name" | "type">[];
   editing: RecurringRow | null;
+  guest?: RecurringGuestActions;
 }) {
   const {
     register,
@@ -337,8 +353,10 @@ function RecurringFormDialog({
 
   function onSubmit(data: RecurringInput) {
     onOpenChange(false);
+    const createFn = guest?.createRecurring ?? createRecurring;
+    const updateFn = guest?.updateRecurring ?? updateRecurring;
     actionToast(
-      editing ? updateRecurring(editing.id, data) : createRecurring(data),
+      editing ? updateFn(editing.id, data) : createFn(data),
       {
         loading: "Menyimpan jadwal...",
         success: editing ? "Jadwal diperbarui" : "Jadwal dibuat",

@@ -43,11 +43,17 @@ import {
   splitRemainingEqually,
   updateSplit,
 } from "@/actions/splits";
-import { actionToast } from "@/lib/action-toast";
+import { actionToast, type ActionResult } from "@/lib/action-toast";
 import { formatDate, formatIDR } from "@/lib/format";
 import { equalShares, groupByPerson, summarizeSplit } from "@/lib/split";
 import { cn } from "@/lib/utils";
 import type { SplitMemberView, SplitView } from "@/db/queries";
+import type {
+  SplitInput,
+  SplitMemberInputValues,
+  SplitPaymentInput,
+  SplitUpdateInput,
+} from "@/lib/zod-schemas";
 
 type Option = { id: string; name: string };
 
@@ -91,17 +97,48 @@ function MoneyField({
 
 const NO_WALLET = "__none__";
 
+// Aksi yang dipakai halaman ini. Defaultnya server action asli; mode tanpa
+// akun (localStorage) menggantinya lewat prop `guest`, jadi tampilannya sama.
+export type SplitsActions = {
+  createSplit: (input: SplitInput) => Promise<ActionResult>;
+  updateSplit: (id: string, input: SplitUpdateInput) => Promise<ActionResult>;
+  deleteSplit: (id: string, deleteTransactions?: boolean) => Promise<ActionResult>;
+  saveSplitMember: (
+    splitId: string,
+    memberId: string | null,
+    input: SplitMemberInputValues
+  ) => Promise<ActionResult>;
+  deleteSplitMember: (memberId: string) => Promise<ActionResult>;
+  splitRemainingEqually: (splitId: string) => Promise<ActionResult>;
+  addSplitPayment: (input: SplitPaymentInput) => Promise<ActionResult>;
+  deleteSplitPayment: (paymentId: string) => Promise<ActionResult>;
+};
+
+const SERVER_ACTIONS: SplitsActions = {
+  createSplit,
+  updateSplit,
+  deleteSplit,
+  saveSplitMember,
+  deleteSplitMember,
+  splitRemainingEqually,
+  addSplitPayment,
+  deleteSplitPayment,
+};
+
 export function SplitsClient({
   bills,
   wallets,
   expenseCategories,
   today,
+  guest,
 }: {
   bills: SplitView[];
   wallets: Option[];
   expenseCategories: Option[];
   today: string;
+  guest?: SplitsActions;
 }) {
+  const actions = guest ?? SERVER_ACTIONS;
   const [view, setView] = useState<"bills" | "people">("bills");
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<SplitView | null>(null);
@@ -246,7 +283,7 @@ export function SplitsClient({
                     setRemovingPayment({ id, label })
                   }
                   onSplitEqually={() =>
-                    actionToast(splitRemainingEqually(bill.id), {
+                    actionToast(actions.splitRemainingEqually(bill.id), {
                       loading: "Membagi rata...",
                       success: "Sisa dibagi rata",
                     })
@@ -318,6 +355,7 @@ export function SplitsClient({
           categories={expenseCategories}
           today={today}
           knownNames={knownNames}
+          actions={actions}
         />
       )}
       {editing && (
@@ -329,6 +367,7 @@ export function SplitsClient({
           categories={expenseCategories}
           today={today}
           knownNames={knownNames}
+          actions={actions}
         />
       )}
       {memberForm && (
@@ -337,6 +376,7 @@ export function SplitsClient({
           onOpenChange={(o) => !o && setMemberForm(null)}
           bill={memberForm.bill}
           member={memberForm.member}
+          actions={actions}
         />
       )}
       {paying && (
@@ -347,6 +387,7 @@ export function SplitsClient({
           member={paying.member}
           wallets={wallets}
           today={today}
+          actions={actions}
         />
       )}
 
@@ -357,7 +398,7 @@ export function SplitsClient({
           onConfirm={(withTransactions) => {
             const id = deleting.id;
             setDeleting(null);
-            actionToast(deleteSplit(id, withTransactions), {
+            actionToast(actions.deleteSplit(id, withTransactions), {
               loading: "Menghapus talangan...",
               success: "Talangan dihapus",
             });
@@ -377,7 +418,7 @@ export function SplitsClient({
           if (!removingMember) return;
           const id = removingMember.id;
           setRemovingMember(null);
-          actionToast(deleteSplitMember(id), {
+          actionToast(actions.deleteSplitMember(id), {
             loading: "Menghapus...",
             success: "Orang dihapus",
           });
@@ -396,7 +437,7 @@ export function SplitsClient({
           if (!removingPayment) return;
           const id = removingPayment.id;
           setRemovingPayment(null);
-          actionToast(deleteSplitPayment(id), {
+          actionToast(actions.deleteSplitPayment(id), {
             loading: "Menghapus pembayaran...",
             success: "Pembayaran dihapus",
           });
@@ -804,6 +845,7 @@ function BillFormDialog({
   categories,
   today,
   knownNames,
+  actions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -813,6 +855,7 @@ function BillFormDialog({
   today: string;
   // nama teman dari talangan sebelumnya, untuk pintasan
   knownNames: string[];
+  actions: SplitsActions;
 }) {
   const [step, setStep] = useState<1 | 2>(1);
   // arah geser baru dipakai setelah pindah langkah, bukan saat dialog dibuka
@@ -904,7 +947,7 @@ function BillFormDialog({
     if (editing) {
       onOpenChange(false);
       actionToast(
-        updateSplit(editing.id, {
+        actions.updateSplit(editing.id, {
           title,
           total: totalNum,
           date,
@@ -928,7 +971,7 @@ function BillFormDialog({
     }
     onOpenChange(false);
     actionToast(
-      createSplit({
+      actions.createSplit({
         title,
         total: totalNum,
         date,
@@ -1290,11 +1333,13 @@ function MemberDialog({
   onOpenChange,
   bill,
   member,
+  actions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   bill: SplitView;
   member: SplitMemberView | null;
+  actions: SplitsActions;
 }) {
   const [name, setName] = useState(member?.name ?? "");
   const [amount, setAmount] = useState(
@@ -1318,7 +1363,7 @@ function MemberDialog({
     }
     onOpenChange(false);
     actionToast(
-      saveSplitMember(bill.id, member?.id ?? null, {
+      actions.saveSplitMember(bill.id, member?.id ?? null, {
         name: name.trim(),
         amount: toNumber(amount) || undefined,
       }),
@@ -1405,6 +1450,7 @@ function PaymentDialog({
   member,
   wallets,
   today,
+  actions,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -1412,6 +1458,7 @@ function PaymentDialog({
   member: SplitMemberView;
   wallets: Option[];
   today: string;
+  actions: SplitsActions;
 }) {
   const outstanding = Math.max(0, (member.amount ?? 0) - member.paid);
   const [amount, setAmount] = useState(formatThousands(String(outstanding)));
@@ -1441,7 +1488,7 @@ function PaymentDialog({
     }
     onOpenChange(false);
     actionToast(
-      addSplitPayment({
+      actions.addSplitPayment({
         memberId: member.id,
         amount: n,
         date,

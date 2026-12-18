@@ -59,14 +59,29 @@ import type { GoalPace } from "@/lib/goal-pace";
 import { cn } from "@/lib/utils";
 import type { GoalWithProgress } from "@/db/queries";
 import type { Wallet } from "@/db/schema";
+import type { ActionResult } from "@/lib/action-toast";
 
 const MANUAL = "__manual__";
+
+// Aksi pengganti di mode tanpa akun (data di localStorage, bukan server);
+// tanpa prop ini komponen memakai server action.
+export type GoalsGuestActions = {
+  createGoal: (input: GoalInput) => Promise<ActionResult>;
+  updateGoal: (id: string, input: GoalInput) => Promise<ActionResult>;
+  deleteGoal: (id: string) => Promise<ActionResult>;
+  adjustGoalSavings: (
+    id: string,
+    input: GoalSavingInput,
+    direction: 1 | -1
+  ) => Promise<ActionResult>;
+};
 
 export function GoalsClient({
   goals,
   wallets,
   paces,
   paceUnit,
+  guest,
 }: {
   goals: GoalWithProgress[];
   wallets: Wallet[];
@@ -74,6 +89,7 @@ export function GoalsClient({
   paces: Record<string, GoalPace>;
   // satuan kebutuhan: "gajian" kalau tanggal gajian diatur, selain itu "bulan"
   paceUnit: "gajian" | "bulan";
+  guest?: GoalsGuestActions;
 }) {
   const [formOpen, setFormOpen] = useState(false);
   const [editing, setEditing] = useState<GoalWithProgress | null>(null);
@@ -83,7 +99,7 @@ export function GoalsClient({
   function handleDelete() {
     if (!deleting) return;
     setDeleting(null);
-    actionToast(deleteGoal(deleting.id), {
+    actionToast((guest?.deleteGoal ?? deleteGoal)(deleting.id), {
       loading: "Menghapus impian...",
       success: "Impian dihapus",
     });
@@ -250,6 +266,7 @@ export function GoalsClient({
           onOpenChange={setFormOpen}
           editing={editing}
           wallets={wallets}
+          guest={guest}
         />
       )}
 
@@ -258,6 +275,7 @@ export function GoalsClient({
           open={!!saving}
           onOpenChange={(o) => !o && setSaving(null)}
           goal={saving}
+          guest={guest}
         />
       )}
 
@@ -381,11 +399,13 @@ function GoalFormDialog({
   onOpenChange,
   editing,
   wallets,
+  guest,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   editing: GoalWithProgress | null;
   wallets: Wallet[];
+  guest?: GoalsGuestActions;
 }) {
   const {
     register,
@@ -418,8 +438,10 @@ function GoalFormDialog({
 
   function onSubmit(data: GoalInput) {
     onOpenChange(false);
+    const update = guest?.updateGoal ?? updateGoal;
+    const create = guest?.createGoal ?? createGoal;
     actionToast(
-      editing ? updateGoal(editing.id, data) : createGoal(data),
+      editing ? update(editing.id, data) : create(data),
       {
         loading: "Menyimpan impian...",
         success: editing
@@ -534,10 +556,12 @@ function SavingDialog({
   open,
   onOpenChange,
   goal,
+  guest,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   goal: GoalWithProgress;
+  guest?: GoalsGuestActions;
 }) {
   const [direction, setDirection] = useState<1 | -1>(1);
   const {
@@ -551,7 +575,7 @@ function SavingDialog({
 
   function onSubmit(data: GoalSavingInput) {
     onOpenChange(false);
-    actionToast(adjustGoalSavings(goal.id, data, direction), {
+    actionToast((guest?.adjustGoalSavings ?? adjustGoalSavings)(goal.id, data, direction), {
       loading: "Menyimpan...",
       success: direction === 1 ? "Tabungan bertambah 💪" : "Tabungan dikurangi",
     });

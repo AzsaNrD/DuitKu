@@ -8,13 +8,17 @@ import {
 } from "@/db/queries";
 import { todayString } from "@/lib/format";
 import { isCustomPeriod } from "@/lib/period";
-import { addDaysTo, computeGoalPace, type GoalPace } from "@/lib/goal-pace";
+import {
+  addDaysTo,
+  computeGoalPace,
+  PACE_WINDOW_DAYS,
+  type GoalPace,
+} from "@/lib/goal-pace";
 import { GoalsClient } from "./goals-client";
 
 export const metadata: Metadata = { title: "Impian" };
 
 // jendela untuk menghitung laju menabung dari perubahan saldo dompet
-const PACE_WINDOW_DAYS = 60;
 
 export default async function GoalsPage() {
   const userId = await requireUserId();

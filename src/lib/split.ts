@@ -7,6 +7,15 @@
 // dikurangi nominal yang sudah ditentukan, dan bisa dibagi rata ke orang yang
 // belum punya nominal.
 
+// Kategori pemasukan untuk uang yang dikembalikan teman. Dibuat saat pertama
+// dibutuhkan, baik di server (src/actions/splits.ts) maupun mode tanpa akun
+// (src/lib/guest/splits.ts), jadi namanya harus sama di keduanya.
+export const REPAYMENT_CATEGORY = {
+  name: "Pengembalian Talangan",
+  icon: "hand-coins",
+  color: "#22c55e",
+} as const;
+
 export type SplitMemberInput = {
   id: string;
   name: string;
