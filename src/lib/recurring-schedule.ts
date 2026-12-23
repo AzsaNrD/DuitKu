@@ -35,6 +35,44 @@ export function nextOccurrence(
 // batas iterasi per jadwal sebagai pengaman terhadap loop tak berujung
 export const MAX_RUNS_PER_RULE = 100;
 
+// Pengeluaran tetap dari jadwal berulang pada satu rentang tanggal, untuk
+// proyeksi akhir periode. `generated` = bagian yang sudah menjadi transaksi
+// (tanggalnya sebelum nextRun), `total` = semua kemunculan di rentang itu,
+// termasuk yang belum dibuat. Hanya jadwal aktif bertipe pengeluaran.
+export type FixedExpenseRule = {
+  type: string;
+  amount: string | number;
+  active: boolean;
+  startDate: string;
+  nextRun: string;
+  frequency: RecurringFrequency;
+};
+
+// pengaman: jadwal harian yang dimulai bertahun-tahun lalu tetap murah
+const MAX_SCAN_PER_RULE = 5000;
+
+export function fixedExpenseInRange(
+  rules: FixedExpenseRule[],
+  range: { start: string; end: string }
+): { generated: number; total: number } {
+  let generated = 0;
+  let total = 0;
+  for (const rule of rules) {
+    if (!rule.active || rule.type !== "expense") continue;
+    const amount = Number(rule.amount);
+    const anchorDay = Number(rule.startDate.split("-")[2]);
+    let run = rule.startDate;
+    for (let i = 0; run <= range.end && i < MAX_SCAN_PER_RULE; i++) {
+      if (run >= range.start) {
+        total += amount;
+        if (run < rule.nextRun) generated += amount;
+      }
+      run = nextOccurrence(run, rule.frequency, anchorDay);
+    }
+  }
+  return { generated, total };
+}
+
 // Tanggal-tanggal transaksi yang harus dibuat untuk satu jadwal sampai
 // `today`, plus nextRun barunya. Kosong bila belum jatuh tempo.
 export function dueRuns(

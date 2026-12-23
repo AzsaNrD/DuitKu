@@ -8,6 +8,7 @@ import {
   getMonthlyTrend,
   getMonthSummary,
   getPayday,
+  getRecurringRules,
   getSavingsTransferred,
   getSnackPlan,
   getSnackSpending,
@@ -46,6 +47,8 @@ export default async function ReportsPage({
     savedToSavings,
     wallets,
     dailyExpense,
+    prevComparableSummary,
+    recurringRules,
   ] = await Promise.all([
     getMonthSummary(userId, p.range),
     getMonthSummary(userId, p.prevRange),
@@ -60,6 +63,10 @@ export default async function ReportsPage({
     // ketahanan uang hanya bermakna untuk "sekarang", bukan periode lampau
     p.isCurrentMonth ? getWalletsWithBalances(userId) : null,
     p.isCurrentMonth ? getAverageDailyExpense(userId, today) : null,
+    p.prevComparableRange
+      ? getMonthSummary(userId, p.prevComparableRange)
+      : null,
+    p.isCurrentMonth ? getRecurringRules(userId) : [],
   ]);
 
   const [weekdayRows, snackSpending, earlySummary, biggest] = p.isFutureMonth
@@ -81,6 +88,8 @@ export default async function ReportsPage({
   const view = buildReportView(p, {
     summary,
     prevSummary,
+    prevComparableSummary,
+    recurringRules,
     expenseByCategory,
     prevExpenseByCategory,
     incomeByCategory,

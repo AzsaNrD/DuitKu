@@ -29,10 +29,13 @@ function ChangeBadge({
   current,
   previous,
   noun,
+  day,
 }: {
   current: number;
   previous: number;
   noun: string;
+  // hari ke-N kalau pembandingnya periode lalu sampai hari yang sama
+  day: number | null;
 }) {
   if (previous === 0) return null;
   const pct = ((current - previous) / previous) * 100;
@@ -47,6 +50,7 @@ function ChangeBadge({
         <TrendingDown className="h-3 w-3" />
       )}
       {Math.abs(pct).toFixed(0)}% vs {noun} lalu
+      {day !== null ? ` (sampai hari ke-${day})` : ""}
     </span>
   );
 }
@@ -69,8 +73,10 @@ export function ReportsView({
     Noun,
     custom,
     today,
+    isCurrentPeriod,
     summary,
     prevSummary,
+    expenseCompare,
     savedToSavings,
     runway,
     insights,
@@ -83,6 +89,9 @@ export function ReportsView({
   const net = summary.income - summary.expense;
   const savingRate =
     summary.income > 0 ? (net / summary.income) * 100 : null;
+  // Di awal periode gaji sering belum dicatat. Selisihnya belum bermakna, jadi
+  // tidak diberi warna merah dan peringatan.
+  const incomeNotYet = isCurrentPeriod && summary.income === 0;
 
   return (
     <div className="space-y-6">
@@ -131,8 +140,9 @@ export function ReportsView({
               </p>
               <ChangeBadge
                 current={summary.expense}
-                previous={prevSummary.expense}
+                previous={expenseCompare.previous}
                 noun={noun}
+                day={expenseCompare.day}
               />
             </div>
             {summary.repaid > 0 && (
@@ -151,11 +161,17 @@ export function ReportsView({
           </CardHeader>
           <CardContent className="space-y-1">
             <p
-              className={`money text-2xl font-bold ${net >= 0 ? "text-income" : "text-expense"}`}
+              className={`money text-2xl font-bold ${incomeNotYet ? "" : net >= 0 ? "text-income" : "text-expense"}`}
             >
               {net >= 0 ? "+" : ""}
               {formatIDR(net)}
             </p>
+            {incomeNotYet && (
+              <p className="text-xs text-muted-foreground">
+                Belum ada pemasukan tercatat di {noun} ini, jadi selisih ini
+                belum bermakna. Catat gajimu kalau sudah cair.
+              </p>
+            )}
             {savingRate !== null && (
               <p className="text-xs text-muted-foreground">
                 {savingRate.toFixed(0)}% dari pemasukan
@@ -163,7 +179,9 @@ export function ReportsView({
                   ? " (bagus, pertahankan! 🎉)"
                   : savingRate >= 0
                     ? " (coba tingkatkan ke 20%)"
-                    : " (pengeluaran melebihi pemasukan ⚠️)"}
+                    : isCurrentPeriod
+                      ? ` (sejauh ini pengeluaran melebihi pemasukan ${noun} ini)`
+                      : " (pengeluaran melebihi pemasukan ⚠️)"}
               </p>
             )}
           </CardContent>

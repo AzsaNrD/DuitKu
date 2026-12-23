@@ -5,6 +5,10 @@
 import { formatDate, formatIDR } from "@/lib/format";
 import { addDays, countWeekdays } from "@/lib/snack";
 import {
+  fixedExpenseInRange,
+  type FixedExpenseRule,
+} from "@/lib/recurring-schedule";
+import {
   daysBetweenInclusive,
   isCustomPeriod,
   periodKeyOf,
@@ -55,6 +59,21 @@ export function resolveReportPeriod(
     end: addDays(range.start, REPORT_EARLY_DAYS - 1),
   };
 
+  // Periode berjalan belum selesai, jadi membandingkannya dengan periode lalu
+  // yang utuh selalu tampak hemat di awal. Pembandingnya adalah periode lalu
+  // sampai hari ke-N yang sama.
+  const elapsedDays = isCurrentMonth
+    ? daysBetweenInclusive(range.start, today)
+    : null;
+  let prevComparableRange: ReportRange | null = null;
+  if (elapsedDays !== null) {
+    const sameDay = addDays(prevRange.start, elapsedDays - 1);
+    prevComparableRange = {
+      start: prevRange.start,
+      end: sameDay < prevRange.end ? sameDay : prevRange.end,
+    };
+  }
+
   return {
     today,
     payday,
@@ -71,6 +90,8 @@ export function resolveReportPeriod(
     windowStart,
     windowEnd,
     earlyRange,
+    elapsedDays,
+    prevComparableRange,
   };
 }
 
@@ -89,6 +110,10 @@ type CategoryRow = {
 export type ReportInputs = {
   summary: Summary;
   prevSummary: Summary;
+  // periode lalu sampai hari yang sama (null kalau bukan periode berjalan)
+  prevComparableSummary: Summary | null;
+  // jadwal berulang, untuk memisahkan tagihan tetap dari proyeksi laju
+  recurringRules: FixedExpenseRule[];
   expenseByCategory: CategoryRow[];
   prevExpenseByCategory: CategoryRow[];
   incomeByCategory: CategoryRow[];
@@ -117,8 +142,13 @@ export type ReportViewData = {
   Noun: string;
   custom: boolean;
   today: string;
+  // true kalau periode yang dilihat sedang berjalan (belum selesai)
+  isCurrentPeriod: boolean;
   summary: Summary;
   prevSummary: Summary;
+  // Pembanding badge "% vs periode lalu": untuk periode berjalan memakai
+  // periode lalu sampai hari ke-`day` yang sama, selain itu periode lalu utuh.
+  expenseCompare: { previous: number; day: number | null };
   savedToSavings: number | null;
   // null = tidak ditampilkan (bukan periode berjalan, atau saldo tak positif)
   runway: {
@@ -173,6 +203,9 @@ export function buildReportView(
         daysInMonth: monthDays,
         totalExpense: summary.expense,
         prevTotalExpense: prevSummary.expense,
+        fixedExpense: p.isCurrentMonth
+          ? fixedExpenseInRange(input.recurringRules, p.range)
+          : null,
         byCategory: expenseByCategory.map((c) => ({
           id: c.categoryId,
           name: c.name,
@@ -226,8 +259,13 @@ export function buildReportView(
     Noun: p.Noun,
     custom: p.custom,
     today: p.today,
+    isCurrentPeriod: p.isCurrentMonth,
     summary,
     prevSummary,
+    expenseCompare:
+      p.isCurrentMonth && input.prevComparableSummary
+        ? { previous: input.prevComparableSummary.expense, day: p.elapsedDays }
+        : { previous: prevSummary.expense, day: null },
     savedToSavings: input.savedToSavings,
     runway:
       runwayDays !== null && dailyExpense

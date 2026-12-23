@@ -34,6 +34,10 @@ export type InsightInput = {
   daysInMonth: number;
   totalExpense: number;
   prevTotalExpense: number;
+  // Pengeluaran tetap dari jadwal berulang di periode ini (null = tidak ada
+  // jadwal). Proyeksi laju memperlakukannya terpisah: tagihan yang dibayar di
+  // awal periode tidak boleh ikut diperpanjang seolah terjadi setiap hari.
+  fixedExpense?: { generated: number; total: number } | null;
   byCategory: CategoryTotal[];
   prevByCategory: CategoryTotal[];
   // pengeluaran per hari dalam seminggu selama 13 minggu terakhir
@@ -142,8 +146,16 @@ export function buildInsights(input: InsightInput): Insight[] {
     input.totalExpense > 0 &&
     input.prevTotalExpense > 0
   ) {
+    const fixed =
+      input.fixedExpense && input.fixedExpense.total > 0
+        ? input.fixedExpense
+        : null;
+    const variableSoFar = Math.max(
+      0,
+      input.totalExpense - (fixed?.generated ?? 0)
+    );
     const projected = Math.round(
-      (input.totalExpense / daysElapsed) * daysInMonth
+      (variableSoFar / daysElapsed) * daysInMonth + (fixed?.total ?? 0)
     );
     const ratio = projected / input.prevTotalExpense;
     insights.push({
@@ -156,7 +168,7 @@ export function buildInsights(input: InsightInput): Insight[] {
           : ratio < 0.9
             ? `Pengeluaran ${n} ini lebih hemat`
             : `Pengeluaran ${n} ini sebanding ${n} lalu`,
-      detail: `Kalau lajunya sama sampai akhir ${n}, totalnya sekitar ${money(projected)}. ${n[0].toUpperCase()}${n.slice(1)} lalu ${money(input.prevTotalExpense)}.`,
+      detail: `Kalau lajunya sama sampai akhir ${n}, totalnya sekitar ${money(projected)}${fixed ? `, dengan tagihan tetap ${money(fixed.total)} dihitung sesuai jadwal` : ""}. ${n[0].toUpperCase()}${n.slice(1)} lalu ${money(input.prevTotalExpense)}.`,
     });
   }
 

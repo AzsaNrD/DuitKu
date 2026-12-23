@@ -59,6 +59,10 @@ function GuestReportsContent() {
     return buildReportView(p, {
       summary: getGuestMonthSummary(data, p.range),
       prevSummary: getGuestMonthSummary(data, p.prevRange),
+      prevComparableSummary: p.prevComparableRange
+        ? getGuestMonthSummary(data, p.prevComparableRange)
+        : null,
+      recurringRules: p.isCurrentMonth ? data.recurringRules : [],
       expenseByCategory: getGuestExpenseByCategory(data, p.range),
       prevExpenseByCategory: getGuestExpenseByCategory(data, p.prevRange),
       incomeByCategory: getGuestIncomeByCategory(data, p.range),
