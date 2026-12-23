@@ -756,7 +756,7 @@ export async function getWalletUsage(
 export async function getSavingsTransferred(
   userId: string,
   range: DateRange
-): Promise<number | null> {
+): Promise<{ net: number; deposited: number; withdrawn: number } | null> {
   const savingsRows = await db
     .select({ walletId: allocationWalletLinks.walletId })
     .from(allocationWalletLinks)
@@ -788,14 +788,16 @@ export async function getSavingsTransferred(
       )
     );
 
-  let net = 0;
+  let deposited = 0;
+  let withdrawn = 0;
   for (const t of rows) {
     const fromSavings = savings.has(t.walletId);
     const toSavings = !!t.toWalletId && savings.has(t.toWalletId);
     if (fromSavings === toSavings) continue;
-    net += toSavings ? Number(t.amount) : -Number(t.amount);
+    if (toSavings) deposited += Number(t.amount);
+    else withdrawn += Number(t.amount);
   }
-  return net;
+  return { net: deposited - withdrawn, deposited, withdrawn };
 }
 
 // Rata-rata pengeluaran harian dari `windowDays` hari terakhir (sampai

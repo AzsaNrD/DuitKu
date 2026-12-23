@@ -176,7 +176,7 @@ export function getGuestSpendingByWeekday(
 export function getGuestSavingsTransferred(
   data: GuestData,
   range: DateRange
-): number | null {
+): { net: number; deposited: number; withdrawn: number } | null {
   const savingsBuckets = new Set(
     data.allocationBuckets.filter((b) => b.kind === "savings").map((b) => b.id)
   );
@@ -187,15 +187,17 @@ export function getGuestSavingsTransferred(
   );
   if (savings.size === 0) return null;
 
-  let net = 0;
+  let deposited = 0;
+  let withdrawn = 0;
   for (const t of data.transactions) {
     if (t.type !== "transfer" || !inPeriod(t.date, range)) continue;
     const fromSavings = savings.has(t.walletId);
     const toSavings = !!t.transferToWalletId && savings.has(t.transferToWalletId);
     if (fromSavings === toSavings) continue;
-    net += toSavings ? Number(t.amount) : -Number(t.amount);
+    if (toSavings) deposited += Number(t.amount);
+    else withdrawn += Number(t.amount);
   }
-  return net;
+  return { net: deposited - withdrawn, deposited, withdrawn };
 }
 
 // Rata-rata pengeluaran harian dari `windowDays` hari terakhir (sampai

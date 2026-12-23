@@ -97,6 +97,13 @@ export function resolveReportPeriod(
 
 export type ReportPeriod = ReturnType<typeof resolveReportPeriod>;
 
+// Perpindahan uang ke/dari dompet tabungan: net = deposited - withdrawn
+export type SavingsFlow = {
+  net: number;
+  deposited: number;
+  withdrawn: number;
+};
+
 type Summary = { income: number; expense: number; repaid: number };
 type CategoryRow = {
   categoryId: string | null;
@@ -120,7 +127,7 @@ export type ReportInputs = {
   trend: { month: string; income: number; expense: number }[];
   snackPlan: { limit: number; categoryIds: string[] } | null;
   // null = belum ada dompet tabungan terhubung, atau periode belum terjadi
-  savedToSavings: number | null;
+  savedToSavings: SavingsFlow | null;
   // hanya untuk periode berjalan
   wallets: { balance: number }[] | null;
   dailyExpense: { perDay: number; days: number } | null;
@@ -149,7 +156,7 @@ export type ReportViewData = {
   // Pembanding badge "% vs periode lalu": untuk periode berjalan memakai
   // periode lalu sampai hari ke-`day` yang sama, selain itu periode lalu utuh.
   expenseCompare: { previous: number; day: number | null };
-  savedToSavings: number | null;
+  savedToSavings: SavingsFlow | null;
   // null = tidak ditampilkan (bukan periode berjalan, atau saldo tak positif)
   runway: {
     days: number;

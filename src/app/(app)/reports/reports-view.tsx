@@ -202,21 +202,36 @@ export function ReportsView({
               </CardHeader>
               <CardContent className="space-y-1">
                 <p
-                  className={`money text-2xl font-bold ${savedToSavings > 0 ? "text-income" : savedToSavings < 0 ? "text-expense" : ""}`}
+                  className={`money text-2xl font-bold ${savedToSavings.net > 0 ? "text-income" : savedToSavings.net < 0 ? "text-expense" : ""}`}
                 >
-                  {savedToSavings > 0 ? "+" : ""}
-                  {formatIDR(savedToSavings)}
+                  {savedToSavings.net > 0 ? "+" : ""}
+                  {formatIDR(savedToSavings.net)}
                 </p>
+                {(savedToSavings.deposited > 0 ||
+                  savedToSavings.withdrawn > 0) && (
+                  <p className="text-xs text-muted-foreground">
+                    Masuk{" "}
+                    <span className="money text-income">
+                      {formatIDR(savedToSavings.deposited)}
+                    </span>
+                    {" · "}Ditarik{" "}
+                    <span className="money text-expense">
+                      {formatIDR(savedToSavings.withdrawn)}
+                    </span>
+                  </p>
+                )}
                 <p className="text-xs text-muted-foreground">
-                  {savedToSavings > 0
+                  {savedToSavings.net > 0
                     ? summary.income > 0
-                      ? `${Math.round((savedToSavings / summary.income) * 100)}% dari pemasukan.`
+                      ? `${Math.round((savedToSavings.net / summary.income) * 100)}% dari pemasukan.`
                       : "Dipindah ke dompet tabungan."
-                    : savedToSavings < 0
+                    : savedToSavings.net < 0
                       ? "Lebih banyak ditarik dari dompet tabungan daripada ditambah."
-                      : `Belum ada uang dipindah ke dompet tabungan di ${noun} ini.`}{" "}
-                  Beda dengan Tabungan Bersih: ini uang yang benar-benar
-                  dipindah.
+                      : savedToSavings.deposited > 0
+                        ? "Yang masuk dan yang ditarik jumlahnya sama."
+                        : `Belum ada uang dipindah ke dompet tabungan di ${noun} ini.`}{" "}
+                  Angka besar di atas sudah dikurangi penarikan. Beda dengan
+                  Tabungan Bersih: ini uang yang benar-benar dipindah.
                 </p>
               </CardContent>
             </Card>
