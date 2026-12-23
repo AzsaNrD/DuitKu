@@ -12,6 +12,7 @@ import { BalanceToggle } from "@/components/balance-toggle";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { UserMenu } from "@/components/user-menu";
 import { GuestMigrationCheck } from "@/components/guest-migration-check";
+import { WhatsNewDialog } from "@/components/whats-new-dialog";
 
 export default async function AppLayout({
   children,
@@ -73,6 +74,7 @@ export default async function AppLayout({
       </div>
       </NavPendingProvider>
       <GuestMigrationCheck />
+      <WhatsNewDialog deferToMigration />
     </SessionProvider>
   );
 }

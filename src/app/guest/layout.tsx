@@ -10,6 +10,7 @@ import {
 } from "@/components/nav-pending";
 import { BalanceToggle } from "@/components/balance-toggle";
 import { GuestRecurringRunner } from "@/components/guest-recurring-runner";
+import { WhatsNewDialog } from "@/components/whats-new-dialog";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
 
@@ -20,6 +21,7 @@ export default function GuestLayout({ children }: { children: React.ReactNode })
     <NavPendingProvider>
     <NavProgressBar />
     <GuestRecurringRunner />
+    <WhatsNewDialog />
     <div className="flex min-h-screen w-full">
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-background p-5 md:flex">
         <Link
