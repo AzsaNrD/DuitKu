@@ -36,15 +36,16 @@
   }
 }
 
+/* persen dihitung dari tinggi .snowflake, yaitu setinggi kartunya */
 @keyframes snow-fall {
   from {
-    transform: translate3d(0, -5vh, 0) rotate(0);
+    transform: translate3d(0, -10%, 0);
   }
   50% {
-    transform: translate3d(var(--snow-drift), 50vh, 0) rotate(180deg);
+    transform: translate3d(var(--snow-drift), 45%, 0);
   }
   to {
-    transform: translate3d(0, 105vh, 0) rotate(360deg);
+    transform: translate3d(0, 100%, 0);
   }
 }
 
@@ -114,7 +115,7 @@
     /* butir salju; durasi, jeda, dan ayunannya diatur per butir di snow.tsx */
     .snowflake {
       position: absolute;
-      top: 0;
+      inset-block: 0;
       animation: snow-fall linear infinite;
     }
 

@@ -8,7 +8,6 @@ import {
   PendingContent,
 } from "@/components/nav-pending";
 import { QuickAddButton, QuickAddFab } from "@/components/quick-add";
-import { Snowfall } from "@/components/snow";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TransactionFormProvider } from "@/components/transaction-form-provider";
 import type { TransactionGuestActions } from "@/components/transaction-form-dialog";
@@ -82,7 +81,6 @@ export function AppShell({
             </main>
           </div>
 
-          <Snowfall />
           <QuickAddFab />
           <BottomNav base={base} />
         </div>
