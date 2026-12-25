@@ -36,6 +36,18 @@
   }
 }
 
+@keyframes snow-fall {
+  from {
+    transform: translate3d(0, -5vh, 0) rotate(0);
+  }
+  50% {
+    transform: translate3d(var(--snow-drift), 50vh, 0) rotate(180deg);
+  }
+  to {
+    transform: translate3d(0, 105vh, 0) rotate(360deg);
+  }
+}
+
 @keyframes bar-grow {
   from {
     transform: scaleX(0);
@@ -97,6 +109,13 @@
     .bento-stagger > [data-slot="card"]:hover {
       transform: translateY(-3px);
       box-shadow: var(--shadow-bento-hover);
+    }
+
+    /* butir salju; durasi, jeda, dan ayunannya diatur per butir di snow.tsx */
+    .snowflake {
+      position: absolute;
+      top: 0;
+      animation: snow-fall linear infinite;
     }
 
     /* bar progres tumbuh dari kiri saat halaman dibuka; perubahan nilai

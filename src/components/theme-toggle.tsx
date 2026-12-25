@@ -5,13 +5,17 @@ import { useTheme } from "next-themes";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { setSnow, useSnow } from "@/lib/snow";
 
 export function ThemeToggle() {
   const { setTheme } = useTheme();
+  const snow = useSnow();
 
   return (
     <DropdownMenu>
@@ -34,6 +38,14 @@ export function ThemeToggle() {
         <DropdownMenuItem onClick={() => setTheme("system")}>
           Sistem
         </DropdownMenuItem>
+        {snow.inSeason && (
+          <>
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem checked={snow.on} onCheckedChange={setSnow}>
+              Efek salju
+            </DropdownMenuCheckboxItem>
+          </>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );

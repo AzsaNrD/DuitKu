@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { TiltCard } from "@/components/tilt-card";
+import { SnowCap } from "@/components/snow";
 import { HeroWalletBreakdown } from "@/components/hero-wallet-breakdown";
 import { AnimatedMoney } from "@/components/animated-money";
 import { Button } from "@/components/ui/button";
@@ -90,6 +91,7 @@ export function DashboardView({
           <Card className="relative h-full overflow-hidden border-0 bg-brand-gradient text-white">
             <div className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-white/10" />
             <div className="pointer-events-none absolute -bottom-10 -left-4 h-24 w-24 rounded-full bg-white/10" />
+            <SnowCap />
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-sm font-medium text-white/85">
                 <WalletIcon className="h-4 w-4" /> Total Saldo
