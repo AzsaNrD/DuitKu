@@ -14,10 +14,7 @@ import {
 } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { AdjustBalanceDialog } from "@/components/adjust-balance-dialog";
-import {
-  TransactionFormDialog,
-  type TransactionGuestActions,
-} from "@/components/transaction-form-dialog";
+import { useTransactionForm } from "@/components/transaction-form-provider";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -74,7 +71,6 @@ export type WalletGuestActions = {
     id: string,
     input: AdjustBalanceInput
   ) => Promise<ActionResult>;
-  transactions: TransactionGuestActions;
 };
 
 const TYPE_ITEMS = [
@@ -97,9 +93,7 @@ export function WalletsClient({
   const [editing, setEditing] = useState<WalletWithBalance | null>(null);
   const [deleting, setDeleting] = useState<WalletWithBalance | null>(null);
   const [adjusting, setAdjusting] = useState<WalletWithBalance | null>(null);
-  const [transferFrom, setTransferFrom] = useState<WalletWithBalance | null>(
-    null
-  );
+  const openTransactionForm = useTransactionForm();
 
   const totalBalance = wallets.reduce((sum, w) => sum + w.balance, 0);
   const deleteWalletFn = guest?.deleteWallet ?? deleteWallet;
@@ -229,7 +223,11 @@ export function WalletsClient({
                             <Button
                               variant="outline"
                               size="sm"
-                              onClick={() => setTransferFrom(wallet)}
+                              onClick={() =>
+                                openTransactionForm({
+                                  preset: { type: "transfer", walletId: wallet.id },
+                                })
+                              }
                               aria-label={`Transfer dari ${wallet.name}`}
                             >
                               <ArrowRightLeft /> Transfer
@@ -252,17 +250,6 @@ export function WalletsClient({
           onOpenChange={setOpen}
           editing={editing}
           guest={guest}
-        />
-      )}
-
-      {transferFrom && (
-        <TransactionFormDialog
-          open={!!transferFrom}
-          onOpenChange={(o) => !o && setTransferFrom(null)}
-          wallets={wallets}
-          categories={[]}
-          preset={{ type: "transfer", walletId: transferFrom.id }}
-          guest={guest?.transactions}
         />
       )}
 

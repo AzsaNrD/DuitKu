@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import { Plus } from "lucide-react";
 import { useForm, Controller, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { AmountInput } from "@/components/amount-input";
+import { CategoryPicker } from "@/components/category-picker";
 import { QuickAmounts } from "@/components/quick-amounts";
 import { Label } from "@/components/ui/label";
 import {
@@ -33,7 +34,9 @@ import {
 import { transactionSchema, type TransactionInput } from "@/lib/zod-schemas";
 import { formatIDR, todayString } from "@/lib/format";
 import { FEE_PRESETS } from "@/lib/fee";
-import type { Category, Wallet, TransactionType } from "@/db/schema";
+import { addDays } from "@/lib/period";
+import type { TransactionFormData } from "@/db/queries";
+import type { TransactionType } from "@/db/schema";
 
 // override untuk mode tanpa akun (localStorage) — defaultnya action server
 // asli, jadi halaman yang sudah ada (login) tidak perlu berubah sama sekali
@@ -65,23 +68,46 @@ export type TransactionPreset = {
   transferToWalletId?: string;
 };
 
+// Dompet terakhir yang dipakai mencatat jadi pilihan awal berikutnya. Hanya
+// kenyamanan per perangkat, jadi cukup di localStorage.
+const LAST_WALLET_KEY = "duitku-last-wallet";
+
+function readLastWallet(): string | null {
+  try {
+    return localStorage.getItem(LAST_WALLET_KEY);
+  } catch {
+    return null;
+  }
+}
+
+function rememberWallet(id: string) {
+  try {
+    localStorage.setItem(LAST_WALLET_KEY, id);
+  } catch {
+    // mode privat: pilihan awal kembali ke dompet pertama
+  }
+}
+
+// Dirender hanya selama form terbuka (lihat TransactionFormProvider)
 export function TransactionFormDialog({
-  open,
-  onOpenChange,
+  onClose,
   wallets,
   categories,
   editing,
   preset,
   guest,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  wallets: Pick<Wallet, "id" | "name">[];
-  categories: Pick<Category, "id" | "name" | "type">[];
-  editing?: EditableTransaction | null;
+}: TransactionFormData & {
+  onClose: () => void;
+  editing?: EditableTransaction;
   preset?: TransactionPreset;
   guest?: TransactionGuestActions;
 }) {
+  const today = todayString();
+  const amountRef = useRef<HTMLInputElement | null>(null);
+  const [defaultWalletId] = useState(() => {
+    const last = readLastWallet();
+    return wallets.find((w) => w.id === last)?.id ?? wallets[0]?.id ?? "";
+  });
   const {
     register,
     handleSubmit,
@@ -104,10 +130,10 @@ export function TransactionFormDialog({
       : {
           type: preset?.type ?? "expense",
           amount: undefined,
-          walletId: preset?.walletId ?? wallets[0]?.id ?? "",
+          walletId: preset?.walletId ?? defaultWalletId,
           categoryId: undefined,
           transferToWalletId: preset?.transferToWalletId,
-          date: todayString(),
+          date: today,
           note: "",
           fee: undefined,
         },
@@ -123,6 +149,7 @@ export function TransactionFormDialog({
   const walletId = useWatch({ control, name: "walletId" });
   const amountText = useWatch({ control, name: "amount" });
   const feeText = useWatch({ control, name: "fee" });
+  const date = useWatch({ control, name: "date" });
 
   // nominal diketik dengan titik ribuan ("2.500"), jadi dibersihkan dulu
   const toNumber = (v: unknown) => Number(String(v ?? "").replace(/\D/g, "")) || 0;
@@ -130,21 +157,25 @@ export function TransactionFormDialog({
   const totalOut = toNumber(amountText) + feeAmount;
   const sourceWalletName = wallets.find((w) => w.id === walletId)?.name;
 
-  const filteredCategories = categories.filter((c) =>
-    type === "income" ? c.type === "income" : c.type === "expense"
-  );
   const walletItems = wallets.map((w) => ({ value: w.id, label: w.name }));
-  const categoryItems = filteredCategories.map((c) => ({
-    value: c.id,
-    label: c.name,
-  }));
   const transferTargetItems = wallets
     .filter((w) => w.id !== walletId)
     .map((w) => ({ value: w.id, label: w.name }));
 
+  // ref react-hook-form digabung dengan ref fokus awal dialog
+  const { ref: registerAmount, ...amountField } = register("amount");
+  const amountFieldRef = useCallback(
+    (el: HTMLInputElement | null) => {
+      amountRef.current = el;
+      registerAmount(el);
+    },
+    [registerAmount]
+  );
+
   function onSubmit(data: TransactionInput) {
     // tutup dialog seketika; proses berjalan di latar dengan toast
-    onOpenChange(false);
+    onClose();
+    if (!editing && data.type !== "transfer") rememberWallet(data.walletId);
     const createFn = guest?.createTransaction ?? createTransaction;
     const updateFn = guest?.updateTransaction ?? updateTransaction;
     actionToast(
@@ -157,8 +188,8 @@ export function TransactionFormDialog({
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+    <Dialog open onOpenChange={onClose}>
+      <DialogContent initialFocus={editing ? undefined : amountRef}>
         <DialogHeader>
           <DialogTitle>
             {editing
@@ -167,11 +198,11 @@ export function TransactionFormDialog({
                 ? "Transfer Antar Dompet"
                 : "Catat Transaksi"}
           </DialogTitle>
-          <DialogDescription>
+          <DialogDescription className="sr-only">
             Catat uang masuk, keluar, atau transfer antar dompet.
           </DialogDescription>
         </DialogHeader>
-        <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
+        <form onSubmit={handleSubmit(onSubmit)} className="min-w-0 space-y-4">
           <Controller
             control={control}
             name="type"
@@ -210,7 +241,8 @@ export function TransactionFormDialog({
               id="tx-amount"
               min={1}
               placeholder="cth: 25.000"
-              {...register("amount")}
+              {...amountField}
+              ref={amountFieldRef}
             />
             <QuickAmounts targetId="tx-amount" />
             {errors.amount && (
@@ -268,6 +300,29 @@ export function TransactionFormDialog({
             </div>
           )}
 
+          {type !== "transfer" && (
+            <div className="space-y-2">
+              <Label>Kategori</Label>
+              <Controller
+                control={control}
+                name="categoryId"
+                render={({ field }) => (
+                  <CategoryPicker
+                    key={type}
+                    categories={categories.filter((c) => c.type === type)}
+                    value={field.value}
+                    onChange={field.onChange}
+                  />
+                )}
+              />
+              {errors.categoryId && (
+                <p className="text-sm text-destructive">
+                  {errors.categoryId.message}
+                </p>
+              )}
+            </div>
+          )}
+
           <div className="space-y-2">
             <Label>{type === "transfer" ? "Dari Dompet" : "Dompet"}</Label>
             <Controller
@@ -299,7 +354,7 @@ export function TransactionFormDialog({
             )}
           </div>
 
-          {type === "transfer" ? (
+          {type === "transfer" && (
             <div className="space-y-2">
               <Label>Ke Dompet</Label>
               <Controller
@@ -330,42 +385,32 @@ export function TransactionFormDialog({
                 </p>
               )}
             </div>
-          ) : (
-            <div className="space-y-2">
-              <Label>Kategori</Label>
-              <Controller
-                control={control}
-                name="categoryId"
-                render={({ field }) => (
-                  <Select
-                    items={categoryItems}
-                    value={field.value || null}
-                    onValueChange={(v) => field.onChange(v ?? undefined)}
-                  >
-                    <SelectTrigger className="w-full">
-                      <SelectValue placeholder="Pilih kategori" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {categoryItems.map((item) => (
-                        <SelectItem key={item.value} value={item.value}>
-                          {item.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                )}
-              />
-              {errors.categoryId && (
-                <p className="text-sm text-destructive">
-                  {errors.categoryId.message}
-                </p>
-              )}
-            </div>
           )}
 
           <div className="space-y-2">
             <Label htmlFor="tx-date">Tanggal</Label>
-            <Input id="tx-date" type="date" {...register("date")} />
+            <div className="flex gap-2">
+              {[
+                { label: "Hari ini", value: today },
+                { label: "Kemarin", value: addDays(today, -1) },
+              ].map((d) => (
+                <Button
+                  key={d.value}
+                  type="button"
+                  variant={date === d.value ? "secondary" : "outline"}
+                  aria-pressed={date === d.value}
+                  onClick={() => setValue("date", d.value)}
+                >
+                  {d.label}
+                </Button>
+              ))}
+              <Input
+                id="tx-date"
+                type="date"
+                className="flex-1 pointer-coarse:h-11"
+                {...register("date")}
+              />
+            </div>
             {errors.date && (
               <p className="text-sm text-destructive">{errors.date.message}</p>
             )}
@@ -380,11 +425,11 @@ export function TransactionFormDialog({
             />
           </div>
 
-          <DialogFooter>
+          <DialogFooter className="flex-row *:flex-1 sm:*:flex-none">
             <Button
               type="button"
               variant="outline"
-              onClick={() => onOpenChange(false)}
+              onClick={onClose}
             >
               Batal
             </Button>

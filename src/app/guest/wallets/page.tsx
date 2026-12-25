@@ -6,10 +6,8 @@ import {
   adjustGuestWalletBalance,
   computeWalletsWithBalances,
   computeWalletUsage,
-  createGuestTransaction,
   createGuestWallet,
   deleteGuestWallet,
-  updateGuestTransaction,
   updateGuestWallet,
   useGuestData,
 } from "@/lib/guest-store";
@@ -19,10 +17,6 @@ const GUEST_ACTIONS: WalletGuestActions = {
   updateWallet: updateGuestWallet,
   deleteWallet: deleteGuestWallet,
   adjustWalletBalance: adjustGuestWalletBalance,
-  transactions: {
-    createTransaction: createGuestTransaction,
-    updateTransaction: updateGuestTransaction,
-  },
 };
 
 export default function GuestWalletsPage() {

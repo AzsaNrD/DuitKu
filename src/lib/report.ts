@@ -3,12 +3,13 @@
 // aturan "periode mana yang dianalisis" tidak bisa berbeda. Hanya logika
 // murni di sini: pengambilan datanya tetap di masing-masing sisi.
 import { formatDate, formatIDR } from "@/lib/format";
-import { addDays, countWeekdays } from "@/lib/snack";
+import { countWeekdays } from "@/lib/snack";
 import {
   fixedExpenseInRange,
   type FixedExpenseRule,
 } from "@/lib/recurring-schedule";
 import {
+  addDays,
   daysBetweenInclusive,
   isCustomPeriod,
   periodKeyOf,
@@ -26,6 +27,12 @@ export type ReportRange = { start: string; end: string };
 
 // Jendela kebiasaan hari pertama periode (setelah gajian) untuk insight
 export const REPORT_EARLY_DAYS = 7;
+
+// Pengeluaran senilai ini atau lebih dianggap belanja besar sekali bayar:
+// 10% dari pengeluaran periode lalu, paling sedikit Rp 100.000.
+export function oneOffThreshold(prevExpense: number): number {
+  return Math.max(100_000, prevExpense * 0.1);
+}
 
 // Periode yang dilaporkan beserta semua turunannya. `month` adalah kunci
 // periode ("YYYY-MM" = bulan tempat periode dimulai), sama seperti halaman
@@ -131,6 +138,9 @@ export type ReportInputs = {
   // hanya untuk periode berjalan
   wallets: { balance: number }[] | null;
   dailyExpense: { perDay: number; days: number } | null;
+  // jumlah pengeluaran yang masing-masing >= oneOffThreshold, termasuk yang
+  // dibuat jadwal berulang
+  largeExpense: number | null;
   weekdayRows: { dow: number; total: number }[];
   snackSpending: { spentMonth: number; count: number } | null;
   earlySummary: { expense: number } | null;
@@ -145,6 +155,7 @@ export type ReportInputs = {
 export type ReportViewData = {
   month: string;
   label: string;
+  range: ReportRange;
   noun: "bulan" | "periode";
   Noun: string;
   custom: boolean;
@@ -197,6 +208,17 @@ export function buildReportView(
   const totalsByDow = new Map(input.weekdayRows.map((r) => [r.dow, r.total]));
   const { snackSpending, earlySummary, biggest } = input;
 
+  // Tagihan besar hasil jadwal berulang sudah masuk fixedExpense, jadi
+  // dikeluarkan dari belanja besar supaya tidak terhitung dua kali.
+  const threshold = oneOffThreshold(prevSummary.expense);
+  const largeRules = input.recurringRules.filter(
+    (r) => Number(r.amount) >= threshold
+  );
+  const oneOffExpense = Math.max(
+    0,
+    (input.largeExpense ?? 0) - fixedExpenseInRange(largeRules, p.range).generated
+  );
+
   const insights = p.isFutureMonth
     ? []
     : buildInsights({
@@ -213,6 +235,7 @@ export function buildReportView(
         fixedExpense: p.isCurrentMonth
           ? fixedExpenseInRange(input.recurringRules, p.range)
           : null,
+        oneOffExpense,
         byCategory: expenseByCategory.map((c) => ({
           id: c.categoryId,
           name: c.name,
@@ -262,6 +285,7 @@ export function buildReportView(
   return {
     month: p.month,
     label: p.label,
+    range: p.range,
     noun: p.noun,
     Noun: p.Noun,
     custom: p.custom,

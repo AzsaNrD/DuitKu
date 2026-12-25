@@ -10,7 +10,8 @@ Semuanya jalan di tier gratis: Next.js, Neon Postgres, dan Vercel.
 
 **Mencatat uang**
 - Dompet cash, bank, dan e-wallet. Saldo dihitung dari saldo awal ditambah semua transaksi, bukan angka yang diketik ulang.
-- Transaksi pemasukan, pengeluaran, dan transfer antar dompet. Tombol Transfer ada di tiap kartu dompet.
+- Transaksi pemasukan, pengeluaran, dan transfer antar dompet. Tombol catat ada di semua halaman, dan tombol Transfer ada di tiap kartu dompet.
+- Pencarian transaksi lewat catatan, nama kategori, atau nama dompet.
 - Biaya admin opsional di pengeluaran dan transfer. Biayanya tercatat sebagai pengeluaran di kategori Biaya Admin dan tertaut ke transaksinya, jadi ikut berubah atau terhapus bersamanya.
 - Kategori bawaan yang bisa kamu tambah sendiri, lengkap dengan ikon dan warna.
 - Sesuaikan saldo: ketik saldo sebenarnya, selisihnya tercatat sebagai penyesuaian.
@@ -27,7 +28,7 @@ Semuanya jalan di tier gratis: Next.js, Neon Postgres, dan Vercel.
 **Membaca kebiasaan**
 - Dashboard dengan ringkasan periode, komposisi pengeluaran, dan transaksi terbaru.
 - Laporan per periode: pemasukan, pengeluaran, tabungan bersih, jumlah yang benar-benar ditransfer ke dompet tabungan, dan perkiraan uangmu cukup sampai kapan.
-- Insight kebiasaan yang dihitung dari transaksimu: proyeksi jajan, kategori yang naik, hari paling boros, porsi pengeluaran di 7 hari pertama setelah gajian, dan satu pengeluaran yang menonjol.
+- Insight kebiasaan yang dihitung dari transaksimu: proyeksi pengeluaran (belanja besar dihitung sekali), kategori yang naik, hari paling boros, porsi pengeluaran di 7 hari pertama setelah gajian, dan satu pengeluaran yang menonjol.
 - Ekspor transaksi ke CSV mengikuti filter yang aktif.
 
 **Lainnya**

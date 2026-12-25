@@ -31,11 +31,17 @@ import type {
   TransactionType,
   Wallet,
 } from "@/db/schema";
-import type { PaydayPlan } from "@/lib/period";
-import type { TransactionFilters, TransactionRow, WalletWithBalance } from "@/db/queries";
+import { addDays, type PaydayPlan } from "@/lib/period";
+import type {
+  TransactionFilters,
+  TransactionFormData,
+  TransactionRow,
+  WalletWithBalance,
+} from "@/db/queries";
 import type { ActionResult } from "@/lib/action-toast";
 import { DEFAULT_CATEGORIES } from "@/lib/default-categories";
 import { todayString } from "@/lib/format";
+import { buildTransactionsCsv } from "@/lib/transactions-csv";
 import {
   FEE_CATEGORY_COLOR,
   FEE_CATEGORY_ICON,
@@ -123,7 +129,7 @@ export { makeId as makeGuestId };
 
 // Data lama di localStorage (sebelum fitur lain ada) hanya punya tiga
 // array; isi sisanya dengan nilai kosong supaya semua halaman aman dibaca.
-export function normalizeGuestData(raw: Partial<GuestData>): GuestData {
+function normalizeGuestData(raw: Partial<GuestData>): GuestData {
   const base = emptyGuestData();
   const merged = { ...base, ...raw } as GuestData;
   merged.settings = { ...base.settings, ...(raw.settings ?? {}) };
@@ -136,7 +142,7 @@ export function normalizeGuestData(raw: Partial<GuestData>): GuestData {
 // pernah punya referensi menggantung, apa pun yang menghapus atau mengubah
 // baris. Dijalankan di setiap commit() dan saat membaca data. Mengembalikan
 // data yang sama (referensi sama) kalau tidak ada yang perlu dibersihkan.
-export function pruneGuestData(data: GuestData): GuestData {
+function pruneGuestData(data: GuestData): GuestData {
   let d = data;
   const set = (patch: Partial<GuestData>) => {
     d = { ...d, ...patch };
@@ -390,6 +396,12 @@ export function useGuestData(): GuestData {
   return useSyncExternalStore(subscribeGuestData, loadGuestData, () => EMPTY_SNAPSHOT);
 }
 
+// false selama render server dan hidrasi, saat useGuestData masih berisi
+// snapshot kosong
+export function useGuestReady(): boolean {
+  return useSyncExternalStore(subscribeGuestData, () => true, () => false);
+}
+
 // Dipakai GuestMigrationCheck (dirender di (app)/layout.tsx) untuk tahu
 // kapan menawarkan migrasi, reaktif terhadap clearGuestData() sesudah
 // migrasi selesai — tanpa useEffect/setState manual.
@@ -400,7 +412,7 @@ export function useHasGuestData(): boolean {
 // Dipakai untuk menawarkan migrasi ke akun setelah login/daftar —
 // hanya dianggap "ada data" kalau user benar-benar mencatat sesuatu,
 // bukan cuma kategori bawaan yang otomatis terisi.
-export function hasGuestData(): boolean {
+function hasGuestData(): boolean {
   if (typeof window === "undefined") return false;
   const raw = localStorage.getItem(STORAGE_KEY);
   if (!raw) return false;
@@ -897,6 +909,29 @@ export async function restoreGuestTransactions(
   return { success: true };
 }
 
+// Padanan getTransactionFormData di src/db/queries.ts
+export function computeTransactionFormData(
+  data: GuestData,
+  today: string
+): TransactionFormData {
+  const since = addDays(today, -89);
+  const uses = new Map<string, number>();
+  for (const t of data.transactions) {
+    if (!t.categoryId || t.feeForId || t.date < since) continue;
+    uses.set(t.categoryId, (uses.get(t.categoryId) ?? 0) + 1);
+  }
+  return {
+    wallets: data.wallets.map(({ id, name }) => ({ id, name })),
+    categories: data.categories
+      .map(({ id, name, type, icon, color }) => ({ id, name, type, icon, color }))
+      .sort(
+        (a, b) =>
+          (uses.get(b.id) ?? 0) - (uses.get(a.id) ?? 0) ||
+          a.name.localeCompare(b.name)
+      ),
+  };
+}
+
 export function computeTransactionsPage(
   data: GuestData,
   filters: TransactionFilters = {}
@@ -910,6 +945,12 @@ export function computeTransactionsPage(
   const walletMap = new Map(data.wallets.map((w) => [w.id, w]));
   const categoryMap = new Map(data.categories.map((c) => [c.id, c]));
   const q = filters.q?.toLowerCase();
+  const searchTexts = (t: Transaction) => [
+    t.note,
+    t.categoryId && categoryMap.get(t.categoryId)?.name,
+    walletMap.get(t.walletId)?.name,
+    t.transferToWalletId && walletMap.get(t.transferToWalletId)?.name,
+  ];
 
   const filtered = data.transactions.filter((t) => {
     if (filters.type && t.type !== filters.type) return false;
@@ -917,7 +958,7 @@ export function computeTransactionsPage(
     if (filters.categoryId && t.categoryId !== filters.categoryId) return false;
     if (filters.dateFrom && t.date < filters.dateFrom) return false;
     if (filters.dateTo && t.date > filters.dateTo) return false;
-    if (q && !(t.note ?? "").toLowerCase().includes(q)) return false;
+    if (q && !searchTexts(t).some((text) => text?.toLowerCase().includes(q))) return false;
     return true;
   });
 
@@ -967,44 +1008,8 @@ export function computeTransactionsPage(
   return { rows, total, page, pageSize, totalPages };
 }
 
-export function getGuestTransactionsPage(filters: TransactionFilters = {}) {
-  return computeTransactionsPage(loadGuestData(), filters);
-}
-
 export function computeRecentTransactions(data: GuestData, limit = 8): TransactionRow[] {
   return computeTransactionsPage(data, { pageSize: limit, page: 1 }).rows;
-}
-
-export function computeMonthSummary(data: GuestData, month: string) {
-  let income = 0;
-  let expense = 0;
-  for (const t of data.transactions) {
-    if (t.date.slice(0, 7) !== month) continue;
-    if (t.type === "income") income += Number(t.amount);
-    if (t.type === "expense") expense += Number(t.amount);
-  }
-  return { income, expense };
-}
-
-export function computeExpenseByCategory(data: GuestData, month: string) {
-  const categoryMap = new Map(data.categories.map((c) => [c.id, c]));
-  const totals = new Map<string, number>();
-  for (const t of data.transactions) {
-    if (t.type !== "expense" || t.date.slice(0, 7) !== month) continue;
-    const key = t.categoryId ?? "__none__";
-    totals.set(key, (totals.get(key) ?? 0) + Number(t.amount));
-  }
-  return Array.from(totals.entries())
-    .map(([categoryId, total]) => {
-      const category = categoryId !== "__none__" ? categoryMap.get(categoryId) : undefined;
-      return {
-        categoryId: categoryId === "__none__" ? null : categoryId,
-        name: category?.name ?? "Tanpa Kategori",
-        color: category?.color ?? "#737373",
-        total,
-      };
-    })
-    .sort((a, b) => b.total - a.total);
 }
 
 // Total per kategori (pemasukan dan pengeluaran) di satu bulan, untuk
@@ -1024,44 +1029,6 @@ export function computeCategoryTotals(
 
 // ---------- Export ----------
 
-export function exportGuestDataJson(): string {
-  return JSON.stringify(loadGuestData(), null, 2);
-}
-
-export function exportGuestTransactionsCsv(filters: TransactionFilters = {}): string {
-  const TYPE_LABELS: Record<TransactionType, string> = {
-    income: "Masuk",
-    expense: "Keluar",
-    transfer: "Transfer",
-    adjustment: "Penyesuaian",
-  };
-  function csvCell(value: string | null | undefined): string {
-    const s = value ?? "";
-    return /[",\n;]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
-  }
-
-  const { rows } = getGuestTransactionsPage({ ...filters, page: 1, pageSize: 1000000 });
-  const header = ["Tanggal", "Tipe", "Kategori", "Dompet", "Dompet Tujuan", "Jumlah", "Catatan"];
-  const lines = rows.map((r) =>
-    [
-      r.date,
-      TYPE_LABELS[r.type],
-      csvCell(
-        r.type === "transfer"
-          ? ""
-          : r.type === "adjustment"
-            ? "Penyesuaian Saldo"
-            : (r.categoryName ?? "Tanpa Kategori")
-      ),
-      csvCell(r.walletName),
-      csvCell(r.transferToWalletName),
-      r.amount,
-      csvCell(r.note),
-    ].join(",")
-  );
-  return "﻿" + [header.join(","), ...lines].join("\r\n");
-}
-
 function downloadFile(content: string, filename: string, mimeType: string) {
   const blob = new Blob([content], { type: mimeType });
   const url = URL.createObjectURL(blob);
@@ -1074,15 +1041,20 @@ function downloadFile(content: string, filename: string, mimeType: string) {
 
 export function downloadGuestDataJson() {
   downloadFile(
-    exportGuestDataJson(),
+    JSON.stringify(loadGuestData(), null, 2),
     `duitku-backup-${todayString()}.json`,
     "application/json"
   );
 }
 
 export function downloadGuestTransactionsCsv(filters: TransactionFilters = {}) {
+  const { rows } = computeTransactionsPage(loadGuestData(), {
+    ...filters,
+    page: 1,
+    pageSize: Number.MAX_SAFE_INTEGER,
+  });
   downloadFile(
-    exportGuestTransactionsCsv(filters),
+    buildTransactionsCsv(rows),
     `duitku-transaksi-${todayString()}.csv`,
     "text/csv;charset=utf-8"
   );
@@ -1092,7 +1064,7 @@ export function downloadGuestTransactionsCsv(filters: TransactionFilters = {}) {
 // createdAt dijadikan Date (kosong atau rusak -> sekarang). Referensi
 // menggantung dibersihkan lewat normalizeGuestData (pruneGuestData), jadi
 // aturan FK-nya sama persis dengan yang berlaku di setiap commit().
-export function guestDataFromImport(d: GuestImportData): GuestData {
+function guestDataFromImport(d: GuestImportData): GuestData {
   const now = new Date();
   const meta = <T extends { createdAt?: string }>(r: T) => ({
     ...r,

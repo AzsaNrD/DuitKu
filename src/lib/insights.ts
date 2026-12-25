@@ -38,6 +38,9 @@ export type InsightInput = {
   // jadwal). Proyeksi laju memperlakukannya terpisah: tagihan yang dibayar di
   // awal periode tidak boleh ikut diperpanjang seolah terjadi setiap hari.
   fixedExpense?: { generated: number; total: number } | null;
+  // Pengeluaran besar di luar jadwal (mis. servis laptop). Ikut dihitung di
+  // proyeksi, tapi hanya sekali.
+  oneOffExpense?: number;
   byCategory: CategoryTotal[];
   prevByCategory: CategoryTotal[];
   // pengeluaran per hari dalam seminggu selama 13 minggu terakhir
@@ -150,13 +153,22 @@ export function buildInsights(input: InsightInput): Insight[] {
       input.fixedExpense && input.fixedExpense.total > 0
         ? input.fixedExpense
         : null;
-    const variableSoFar = Math.max(
+    const unscheduled = Math.max(
       0,
       input.totalExpense - (fixed?.generated ?? 0)
     );
+    // totalExpense sudah dikurangi pengembalian Talangan, sedangkan
+    // oneOffExpense belum, jadi dibatasi supaya sisanya tidak negatif
+    const oneOff = Math.min(unscheduled, input.oneOffExpense ?? 0);
     const projected = Math.round(
-      (variableSoFar / daysElapsed) * daysInMonth + (fixed?.total ?? 0)
+      ((unscheduled - oneOff) / daysElapsed) * daysInMonth +
+        oneOff +
+        (fixed?.total ?? 0)
     );
+    const separated = [
+      fixed && `tagihan tetap ${money(fixed.total)} dihitung sesuai jadwal`,
+      oneOff > 0 && `pengeluaran besar ${money(oneOff)} dihitung sekali`,
+    ].filter(Boolean);
     const ratio = projected / input.prevTotalExpense;
     insights.push({
       id: "month-pace",
@@ -168,7 +180,7 @@ export function buildInsights(input: InsightInput): Insight[] {
           : ratio < 0.9
             ? `Pengeluaran ${n} ini lebih hemat`
             : `Pengeluaran ${n} ini sebanding ${n} lalu`,
-      detail: `Kalau lajunya sama sampai akhir ${n}, totalnya sekitar ${money(projected)}${fixed ? `, dengan tagihan tetap ${money(fixed.total)} dihitung sesuai jadwal` : ""}. ${n[0].toUpperCase()}${n.slice(1)} lalu ${money(input.prevTotalExpense)}.`,
+      detail: `Kalau lajunya sama sampai akhir ${n}, totalnya sekitar ${money(projected)}${separated.length > 0 ? `, dengan ${separated.join(" dan ")}` : ""}. ${n[0].toUpperCase()}${n.slice(1)} lalu ${money(input.prevTotalExpense)}.`,
     });
   }
 
@@ -224,10 +236,27 @@ export function buildInsights(input: InsightInput): Insight[] {
   const worthy = (d: { prev: number; delta: number }) =>
     Math.abs(d.delta) >= Math.max(MIN_CHANGE, d.prev * MIN_CHANGE_RATIO);
 
+  // Porsi kategori dihitung dari jumlah semua kategori, sama dengan "Rincian
+  // per Kategori". totalExpense lebih kecil kalau ada pengembalian Talangan.
+  const grossExpense = input.byCategory.reduce((s, c) => s + c.total, 0);
+  const shareText = (amount: number) =>
+    `${Math.round((amount / grossExpense) * 100)}% dari seluruh pengeluaran`;
+
+  // Satu pengeluaran besar bisa memenuhi syarat beberapa insight sekaligus.
+  // Kategori yang sudah dibahas dicatat di sini supaya tidak diulang.
+  const biggest = input.biggest;
+  const mentioned = new Set<string>();
+  // kalimat penyebab kalau satu transaksi menyumbang separuh kategori atau lebih
+  const driverText = (c: { name: string; total: number }) =>
+    biggest && biggest.categoryName === c.name && biggest.amount >= c.total / 2
+      ? ` Terutama dari ${biggest.note ? `"${biggest.note}"` : "satu transaksi"} ${money(biggest.amount)} pada ${biggest.dateLabel}.`
+      : "";
+
   const biggestUp = deltas
     .filter((d) => d.delta > 0 && worthy(d))
     .sort((a, b) => b.delta - a.delta)[0];
   if (biggestUp) {
+    mentioned.add(biggestUp.name);
     insights.push({
       id: "category-up",
       tone: "warn",
@@ -240,8 +269,8 @@ export function buildInsights(input: InsightInput): Insight[] {
             : `${biggestUp.name} naik ${Math.round((biggestUp.delta / biggestUp.prev) * 100)}% dari ${n} lalu`,
       detail:
         biggestUp.prev > 0
-          ? `Dari ${money(biggestUp.prev)} menjadi ${money(biggestUp.total)}, bertambah ${money(biggestUp.delta)}. Ini yang paling menambah pengeluaranmu.`
-          : `${n[0].toUpperCase()}${n.slice(1)} lalu belum ada pengeluaran di kategori ini. ${n[0].toUpperCase()}${n.slice(1)} ini sudah ${money(biggestUp.total)}.`,
+          ? `Dari ${money(biggestUp.prev)} menjadi ${money(biggestUp.total)}, bertambah ${money(biggestUp.delta)} (${shareText(biggestUp.total)}). Ini yang paling menambah pengeluaranmu.${driverText(biggestUp)}`
+          : `${n[0].toUpperCase()}${n.slice(1)} lalu belum ada pengeluaran di kategori ini. ${n[0].toUpperCase()}${n.slice(1)} ini sudah ${money(biggestUp.total)}, atau ${shareText(biggestUp.total)}.${driverText(biggestUp)}`,
     });
   }
 
@@ -291,31 +320,30 @@ export function buildInsights(input: InsightInput): Insight[] {
 
   // 6. Kategori terbesar
   const top = [...input.byCategory].sort((a, b) => b.total - a.total)[0];
-  if (top && top.total > 0 && input.totalExpense > 0) {
+  if (top && top.total > 0 && !mentioned.has(top.name)) {
+    mentioned.add(top.name);
     insights.push({
       id: "top-category",
       tone: "info",
       icon: "category",
       title: `${top.name} jadi pengeluaran terbesar`,
-      detail: `${money(top.total)}, atau ${Math.round((top.total / input.totalExpense) * 100)}% dari seluruh pengeluaran di ${monthLabel}.`,
+      detail: `${money(top.total)}, atau ${shareText(top.total)} di ${monthLabel}.${driverText(top)}`,
     });
   }
 
   // 6b. Satu pengeluaran yang sendirian menyumbang porsi besar
   if (
-    input.biggest &&
-    input.totalExpense > 0 &&
-    input.biggest.amount >= 100_000 &&
-    input.biggest.amount / input.totalExpense >= 0.15
+    biggest &&
+    !mentioned.has(biggest.categoryName) &&
+    biggest.amount >= 100_000 &&
+    biggest.amount / grossExpense >= 0.15
   ) {
-    const b = input.biggest;
-    const pct = Math.round((b.amount / input.totalExpense) * 100);
     insights.push({
       id: "biggest-expense",
       tone: "info",
       icon: "receipt",
-      title: `Satu pengeluaran ${money(b.amount)} di ${b.categoryName}`,
-      detail: `Tercatat ${b.dateLabel}${b.note ? ` (${b.note})` : ""}, ${pct}% dari seluruh pengeluaran di ${monthLabel}. Kalau tidak direncanakan, ini yang paling layak dikurangi lain kali.`,
+      title: `Satu pengeluaran ${money(biggest.amount)} di ${biggest.categoryName}`,
+      detail: `Tercatat ${biggest.dateLabel}${biggest.note ? ` (${biggest.note})` : ""}, ${shareText(biggest.amount)} di ${monthLabel}. Kalau tidak direncanakan, ini yang paling layak dikurangi lain kali.`,
     });
   }
 

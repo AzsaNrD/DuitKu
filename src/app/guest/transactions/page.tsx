@@ -9,32 +9,12 @@ import {
 import {
   computeTransactionsPage,
   computeWalletsWithBalances,
-  createGuestTransaction,
   deleteGuestTransaction,
   restoreGuestTransactions,
   downloadGuestTransactionsCsv,
-  updateGuestTransaction,
   useGuestData,
 } from "@/lib/guest-store";
-import type { TransactionFilters } from "@/db/queries";
-import type { TransactionType } from "@/db/schema";
-
-const TX_TYPES = ["income", "expense", "transfer", "adjustment"] as const;
-
-function parseFilters(params: URLSearchParams): TransactionFilters {
-  const typeParam = params.get("type");
-  return {
-    type: TX_TYPES.includes(typeParam as TransactionType)
-      ? (typeParam as TransactionType)
-      : undefined,
-    walletId: params.get("wallet") || undefined,
-    categoryId: params.get("category") || undefined,
-    dateFrom: params.get("from") || undefined,
-    dateTo: params.get("to") || undefined,
-    q: params.get("q") || undefined,
-    page: Number(params.get("page")) || 1,
-  };
-}
+import { parseTransactionFilters } from "@/lib/transaction-filters";
 
 export default function GuestTransactionsPage() {
   return (
@@ -46,7 +26,10 @@ export default function GuestTransactionsPage() {
 
 function GuestTransactionsContent() {
   const searchParams = useSearchParams();
-  const filters = useMemo(() => parseFilters(searchParams), [searchParams]);
+  const filters = useMemo(
+    () => parseTransactionFilters((key) => searchParams.get(key)),
+    [searchParams]
+  );
   const data = useGuestData();
 
   const pageData = useMemo(
@@ -57,8 +40,6 @@ function GuestTransactionsContent() {
 
   const actions = useMemo<TransactionsGuestActions>(
     () => ({
-      createTransaction: createGuestTransaction,
-      updateTransaction: updateGuestTransaction,
       deleteTransaction: deleteGuestTransaction,
       restoreTransactions: restoreGuestTransactions,
       onExportCsv: () => downloadGuestTransactionsCsv(filters),

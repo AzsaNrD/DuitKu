@@ -9,15 +9,22 @@ import {
   getGuestBiggestExpense,
   getGuestExpenseByCategory,
   getGuestIncomeByCategory,
+  getGuestLargeExpenseTotal,
   getGuestMonthlyTrend,
   getGuestMonthSummary,
   getGuestSavingsTransferred,
-  getGuestSnackPlan,
-  getGuestSnackSpending,
-  getGuestSpendingByWeekday,
 } from "@/lib/guest/stats";
+import {
+  computeSnackPlan,
+  computeSnackSpending,
+  computeSpendingByWeekday,
+} from "@/lib/guest/snack";
 import { todayString } from "@/lib/format";
-import { buildReportView, resolveReportPeriod } from "@/lib/report";
+import {
+  buildReportView,
+  oneOffThreshold,
+  resolveReportPeriod,
+} from "@/lib/report";
 
 export default function GuestReportsPage() {
   return (
@@ -39,18 +46,19 @@ function GuestReportsContent() {
     const today = todayString();
     const p = resolveReportPeriod(monthParam, today, payday);
 
-    const snackPlan = getGuestSnackPlan(data);
+    const snackPlan = computeSnackPlan(data);
+    const prevSummary = getGuestMonthSummary(data, p.prevRange);
     const [weekdayRows, snackSpending, earlySummary, biggest] = p.isFutureMonth
       ? [[], null, null, null]
       : [
-          getGuestSpendingByWeekday(
+          computeSpendingByWeekday(
             data,
             p.windowStart,
             p.windowEnd,
             snackPlan ? snackPlan.categoryIds : null
           ),
           snackPlan
-            ? getGuestSnackSpending(data, p.range, today, snackPlan.categoryIds)
+            ? computeSnackSpending(data, p.range, today, snackPlan.categoryIds)
             : null,
           getGuestMonthSummary(data, p.earlyRange),
           getGuestBiggestExpense(data, p.range),
@@ -58,7 +66,7 @@ function GuestReportsContent() {
 
     return buildReportView(p, {
       summary: getGuestMonthSummary(data, p.range),
-      prevSummary: getGuestMonthSummary(data, p.prevRange),
+      prevSummary,
       prevComparableSummary: p.prevComparableRange
         ? getGuestMonthSummary(data, p.prevComparableRange)
         : null,
@@ -75,6 +83,13 @@ function GuestReportsContent() {
       dailyExpense: p.isCurrentMonth
         ? getGuestAverageDailyExpense(data, today)
         : null,
+      largeExpense: p.isCurrentMonth
+        ? getGuestLargeExpenseTotal(
+            data,
+            p.range,
+            oneOffThreshold(prevSummary.expense)
+          )
+        : null,
       weekdayRows,
       snackSpending,
       earlySummary,
@@ -82,5 +97,5 @@ function GuestReportsContent() {
     });
   }, [data, monthParam]);
 
-  return <ReportsView view={view} dashboardHref="/guest/dashboard" />;
+  return <ReportsView view={view} base="/guest" />;
 }

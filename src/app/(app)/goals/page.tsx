@@ -7,9 +7,8 @@ import {
   getWalletsWithBalances,
 } from "@/db/queries";
 import { todayString } from "@/lib/format";
-import { isCustomPeriod } from "@/lib/period";
+import { addDays, isCustomPeriod } from "@/lib/period";
 import {
-  addDaysTo,
   computeGoalPace,
   PACE_WINDOW_DAYS,
   type GoalPace,
@@ -27,7 +26,7 @@ export default async function GoalsPage() {
     getGoalsWithProgress(userId),
     getWalletsWithBalances(userId),
     getPayday(userId),
-    getWalletNetChange(userId, addDaysTo(today, -(PACE_WINDOW_DAYS - 1))),
+    getWalletNetChange(userId, addDays(today, -(PACE_WINDOW_DAYS - 1))),
   ]);
 
   // dihitung di server supaya tanggal "hari ini" sama antara server dan klien

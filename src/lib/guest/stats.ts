@@ -8,10 +8,8 @@
 // tidak menarik kode klien ke tempat lain.
 import type { GuestData } from "@/lib/guest-store";
 import type { DateRange } from "@/db/queries";
-import { addDaysTo as shiftDate } from "@/lib/goal-pace";
+import { addDays } from "@/lib/period";
 import { daysBetweenInclusive, periodRange, shiftPeriodKey, CALENDAR_PLAN, type PaydayPlan } from "@/lib/period";
-
-export type { DateRange };
 
 const NO_CATEGORY_NAME = "Tanpa Kategori";
 const NO_CATEGORY_COLOR = "#737373";
@@ -141,34 +139,6 @@ export function getGuestMonthlyTrend(
   });
 }
 
-// 0 = Minggu, sama dengan extract(dow ...) di Postgres
-function weekdayOf(date: string): number {
-  const [y, m, d] = date.split("-").map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-}
-
-// Pengeluaran per hari dalam seminggu pada rentang tanggal. categoryIds null =
-// semua kategori pengeluaran. Hanya hari yang punya pengeluaran yang muncul.
-export function getGuestSpendingByWeekday(
-  data: GuestData,
-  from: string,
-  to: string,
-  categoryIds: string[] | null
-) {
-  if (categoryIds && categoryIds.length === 0) return [];
-  const allowed = categoryIds ? new Set(categoryIds) : null;
-  const totals = new Map<number, number>();
-  for (const t of data.transactions) {
-    if (t.type !== "expense" || t.date < from || t.date > to) continue;
-    if (allowed && (!t.categoryId || !allowed.has(t.categoryId))) continue;
-    const dow = weekdayOf(t.date);
-    totals.set(dow, (totals.get(dow) ?? 0) + Number(t.amount));
-  }
-  return Array.from(totals.entries())
-    .map(([dow, total]) => ({ dow, total }))
-    .sort((a, b) => a.dow - b.dow);
-}
-
 // Uang yang dipindahkan ke dompet tabungan (dompet yang terhubung ke pos
 // bertipe tabungan di Alokasi) pada satu rentang tanggal, dihitung bersih:
 // transfer keluar dari dompet tabungan mengurangi. null kalau belum ada
@@ -208,7 +178,7 @@ export function getGuestAverageDailyExpense(
   today: string,
   windowDays = 90
 ): { perDay: number; days: number } | null {
-  const start = shiftDate(today, -(windowDays - 1));
+  const start = addDays(today, -(windowDays - 1));
   let total = 0;
   let first: string | null = null;
   for (const t of data.transactions) {
@@ -219,28 +189,6 @@ export function getGuestAverageDailyExpense(
   if (total <= 0 || !first) return null;
   const days = Math.min(windowDays, daysBetweenInclusive(first, today));
   return { perDay: total / Math.max(1, days), days };
-}
-
-// Perubahan bersih saldo tiap dompet sejak tanggal `from` (inklusif). Rumusnya
-// sama dengan saldo dompet. Dompet tanpa transaksi sejak `from` tidak ada di map.
-export function getGuestWalletNetChange(
-  data: GuestData,
-  from: string
-): Map<string, number> {
-  const result = new Map<string, number>();
-  for (const t of data.transactions) {
-    if (t.date < from) continue;
-    const amount = Number(t.amount);
-    const own = t.type === "income" || t.type === "adjustment" ? amount : -amount;
-    result.set(t.walletId, (result.get(t.walletId) ?? 0) + own);
-    if (t.type === "transfer" && t.transferToWalletId) {
-      result.set(
-        t.transferToWalletId,
-        (result.get(t.transferToWalletId) ?? 0) + amount
-      );
-    }
-  }
-  return result;
 }
 
 // Pengeluaran tunggal terbesar dalam satu rentang tanggal
@@ -262,40 +210,17 @@ export function getGuestBiggestExpense(data: GuestData, range: DateRange) {
   };
 }
 
-// ---------- Jatah jajan (dipakai insight laporan) ----------
-
-export type GuestSnackPlan = { limit: number; categoryIds: string[] };
-
-// null kalau belum diatur, atau kalau kategorinya kosong (setelah kategori
-// terakhirnya dihapus) karena batas tanpa kategori tidak berarti apa-apa
-export function getGuestSnackPlan(data: GuestData): GuestSnackPlan | null {
-  if (!data.snack || data.snack.categoryIds.length === 0) return null;
-  return {
-    limit: Number(data.snack.monthlyLimit),
-    categoryIds: [...data.snack.categoryIds],
-  };
-}
-
-// Belanja kategori jajan: total satu periode, total di tanggal `today`, dan
-// berapa kali transaksinya.
-export function getGuestSnackSpending(
+// Jumlah pengeluaran yang masing-masing bernilai minAmount atau lebih
+export function getGuestLargeExpenseTotal(
   data: GuestData,
-  period: string | DateRange,
-  today: string,
-  categoryIds: string[]
-) {
-  if (categoryIds.length === 0) return { spentMonth: 0, spentToday: 0, count: 0 };
-  const ids = new Set(categoryIds);
-  let spentMonth = 0;
-  let spentToday = 0;
-  let count = 0;
+  range: DateRange,
+  minAmount: number
+): number {
+  let total = 0;
   for (const t of data.transactions) {
-    if (t.type !== "expense" || !inPeriod(t.date, period)) continue;
-    if (!t.categoryId || !ids.has(t.categoryId)) continue;
+    if (t.type !== "expense" || !inPeriod(t.date, range)) continue;
     const amount = Number(t.amount);
-    spentMonth += amount;
-    if (t.date === today) spentToday += amount;
-    count++;
+    if (amount >= minAmount) total += amount;
   }
-  return { spentMonth, spentToday, count };
+  return total;
 }

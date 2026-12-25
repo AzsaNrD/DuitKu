@@ -1,10 +1,8 @@
 import Link from "next/link";
 import {
   ArrowDownLeft,
-  ArrowLeftRight,
   ArrowUpRight,
   Percent,
-  PiggyBank,
   Plus,
   Sparkles,
   Wallet as WalletIcon,
@@ -24,16 +22,15 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/empty-state";
 import { ExpensePieChart } from "@/components/expense-pie-chart";
 import { SnackCard } from "@/components/snack-card";
-import { WalletSummaryList } from "@/components/wallet-summary-list";
 import {
   AllocationBucketRow,
   AllocationSplitBar,
+  spendingBarColor,
 } from "@/components/allocation-progress";
-import { TransactionItem } from "@/app/(app)/transactions/transactions-client";
-import type { TransactionGuestActions } from "@/components/transaction-form-dialog";
+import { TransactionItem } from "@/components/transaction-item";
 import type { SnackGuestActions } from "@/components/snack-settings";
 import type { DashboardViewData } from "@/lib/dashboard";
-import { QuickAddButton } from "./quick-add-button";
+import { OnboardingCard } from "./onboarding-card";
 
 // Tampilan Dashboard yang dipakai halaman akun (dirender di server) dan
 // halaman tamu (dirender di klien). Sengaja tanpa "use client" dan tanpa
@@ -42,15 +39,15 @@ import { QuickAddButton } from "./quick-add-button";
 export function DashboardView({
   view,
   base = "",
-  guest,
+  snackActions,
   footer,
 }: {
   view: DashboardViewData;
   // awalan alamat tautan: akun "", tamu "/guest"
   base?: "" | "/guest";
-  // aksi mode tanpa akun; tanpa ini dipakai aksi server
-  guest?: { transaction: TransactionGuestActions; snack: SnackGuestActions };
-  // kartu tambahan di akhir grid (mis. cadangan data khusus tamu)
+  // aksi jatah jajan mode tanpa akun; tanpa ini dipakai aksi server
+  snackActions?: SnackGuestActions;
+  // tambahan di akhir halaman (mis. cadangan data khusus tamu)
   footer?: React.ReactNode;
 }) {
   const {
@@ -63,36 +60,32 @@ export function DashboardView({
     periodText,
     goals,
     recent,
+    onboarding,
   } = view;
+  const isNew = !onboarding.wallet || !onboarding.transaction;
 
   return (
-    <div className="space-y-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div className="space-y-1">
-          <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
-            {view.greeting}
-            {view.firstName ? `, ${view.firstName}` : ""} 👋
-          </h1>
-          <p className="text-sm text-muted-foreground md:text-base">
-            Ini ringkasan keuanganmu {periodWord} {periodText}
-          </p>
-        </div>
-        <QuickAddButton
-          wallets={wallets}
-          categories={view.categories}
-          guest={guest?.transaction}
-        />
+    <div className="space-y-6 md:space-y-8">
+      <div className="space-y-1">
+        <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
+          {view.greeting}
+          {view.firstName ? `, ${view.firstName}` : ""} 👋
+        </h1>
+        <p className="text-sm text-muted-foreground md:text-base">
+          Ini ringkasan keuanganmu {periodWord} {periodText}
+        </p>
       </div>
 
-      {/* Grid bento: 1 kolom di HP, 2 di tablet, 4 di desktop.
-          Hero 2x2 di kiri, pemasukan/pengeluaran/selisih di kanannya,
-          lalu kartu lebar bergantian setengah dan penuh. */}
+      {isNew ? (
+        <OnboardingCard progress={onboarding} base={base} />
+      ) : (
+      /* Grid bento: 1 kolom di HP, 2 di tablet, 4 di desktop */
       <div className="bento-stagger grid gap-4 sm:grid-cols-2 lg:grid-cols-4 lg:gap-5">
         {/* Hero: total saldo */}
         <TiltCard
           glare
           glareClassName="rounded-2xl"
-          className="sm:col-span-2 lg:row-span-2 motion-safe:animate-swing-in"
+          className="sm:col-span-2 motion-safe:animate-swing-in"
         >
           <Card className="relative h-full overflow-hidden border-0 bg-brand-gradient text-white">
             <div className="pointer-events-none absolute -right-6 -top-6 h-28 w-28 rounded-full bg-white/10" />
@@ -112,62 +105,13 @@ export function DashboardView({
                 </p>
               </div>
               <div className="mt-auto">
-                <HeroWalletBreakdown wallets={wallets} addHref={`${base}/wallets`} />
+                <HeroWalletBreakdown wallets={wallets} href={`${base}/wallets`} />
               </div>
             </CardContent>
           </Card>
         </TiltCard>
 
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2.5 text-sm font-medium text-muted-foreground">
-              <span className="stat-chip flex h-8 w-8 items-center justify-center rounded-lg bg-income/10">
-                <ArrowDownLeft className="h-4 w-4 text-income" />
-              </span>
-              Pemasukan
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="money text-2xl font-bold tracking-tight text-income">
-              <AnimatedMoney value={summary.income} />
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2.5 text-sm font-medium text-muted-foreground">
-              <span className="stat-chip flex h-8 w-8 items-center justify-center rounded-lg bg-expense/10">
-                <ArrowUpRight className="h-4 w-4 text-expense" />
-              </span>
-              Pengeluaran
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p className="money text-2xl font-bold tracking-tight text-expense">
-              <AnimatedMoney value={summary.expense} />
-            </p>
-          </CardContent>
-        </Card>
-
-        <Card className="sm:col-span-2">
-          <CardHeader className="pb-2">
-            <CardTitle className="flex items-center gap-2.5 text-sm font-medium text-muted-foreground">
-              <span className="stat-chip flex h-8 w-8 items-center justify-center rounded-lg bg-primary/10">
-                <PiggyBank className="h-4 w-4 text-primary" />
-              </span>
-              Selisih
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <p
-              className={`money text-2xl font-bold tracking-tight ${summary.net >= 0 ? "text-income" : "text-expense"}`}
-            >
-              {summary.net >= 0 ? "+" : ""}
-              <AnimatedMoney value={summary.net} />
-            </p>
-          </CardContent>
-        </Card>
+        <CashflowCard summary={summary} periodWord={periodWord} />
 
         {/* Keputusan harian: berapa yang masih aman untuk jajan hari ini */}
         <SnackCard
@@ -176,7 +120,7 @@ export function DashboardView({
           categories={view.snackCategories}
           payday={payday}
           allocationLink={view.snackAllocationLink}
-          guest={guest?.snack}
+          guest={snackActions}
         />
 
         {/* Alokasi pendapatan periode berjalan */}
@@ -246,38 +190,20 @@ export function DashboardView({
           </CardContent>
         </Card>
 
-        {/* Saldo per dompet */}
+        {/* Transaksi terbaru: berpasangan dengan grafik kategori */}
         <Card className="sm:col-span-2">
           <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Dompet</CardTitle>
-            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={`${base}/wallets`} />}>
-              Kelola
+            <CardTitle className="text-base">Transaksi Terbaru</CardTitle>
+            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={`${base}/transactions`} />}>
+              Lihat Semua
             </Button>
           </CardHeader>
-          <CardContent className="flex-1">
-            {wallets.length === 0 ? (
-              <EmptyState
-                compact
-                icon={WalletIcon}
-                title="Belum ada dompet"
-                description="Tambahkan cash, rekening bank, atau e-wallet untuk mulai mencatat."
-                action={
-                  <Button size="sm" nativeButton={false} render={<Link href={`${base}/wallets`} />}>
-                    Tambah Dompet
-                  </Button>
-                }
-              />
-            ) : (
-              <div className="flex h-full flex-col gap-4">
-                <WalletSummaryList wallets={wallets} />
-                <Link
-                  href={`${base}/wallets`}
-                  className="mt-auto flex items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
-                >
-                  <Plus className="h-4 w-4" aria-hidden="true" /> Tambah dompet
-                </Link>
-              </div>
-            )}
+          <CardContent className="p-0 pb-2">
+            <div className="divide-y">
+              {recent.map((row) => (
+                <TransactionItem key={row.id} row={row} />
+              ))}
+            </div>
           </CardContent>
         </Card>
 
@@ -290,13 +216,17 @@ export function DashboardView({
           </CardHeader>
           <CardContent className="flex flex-1 items-center">
             <div className="w-full">
-              <ExpensePieChart data={view.expenseByCategory} />
+              <ExpensePieChart
+                data={view.expenseByCategory}
+                range={view.range}
+                base={base}
+                repaid={summary.repaid}
+              />
             </div>
           </CardContent>
         </Card>
 
-        {/* Impian: berpasangan dengan Transaksi Terbaru */}
-        <Card className="sm:col-span-2">
+        <Card className="sm:col-span-2 lg:col-span-4">
           <CardHeader className="flex flex-row items-center justify-between">
             <CardTitle className="text-base">Impian</CardTitle>
             <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={`${base}/goals`} />}>
@@ -317,7 +247,7 @@ export function DashboardView({
                 }
               />
             ) : (
-              <div className="flex h-full flex-col gap-3">
+              <div className="grid gap-3 lg:grid-cols-2">
                 {goals.slice(0, 4).map((goal) => {
                   const { target, saved } = goal;
                   const pct = target > 0 ? Math.min(100, (saved / target) * 100) : 0;
@@ -368,7 +298,7 @@ export function DashboardView({
                 {goals.length < 4 && (
                   <Link
                     href={`${base}/goals`}
-                    className="mt-auto flex items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
+                    className="flex items-center justify-center gap-2 rounded-xl border border-dashed px-4 py-3 text-sm font-medium text-muted-foreground transition-colors hover:border-primary/50 hover:text-foreground"
                   >
                     <Plus className="h-4 w-4" aria-hidden="true" /> Tambah impian
                   </Link>
@@ -378,34 +308,96 @@ export function DashboardView({
           </CardContent>
         </Card>
 
-        {/* Transaksi terbaru: berpasangan dengan Impian di sebelahnya */}
-        <Card className="sm:col-span-2">
-          <CardHeader className="flex flex-row items-center justify-between">
-            <CardTitle className="text-base">Transaksi Terbaru</CardTitle>
-            <Button variant="ghost" size="sm" nativeButton={false} render={<Link href={`${base}/transactions`} />}>
-              Lihat Semua
-            </Button>
-          </CardHeader>
-          <CardContent className="p-0 pb-2">
-            {recent.length === 0 ? (
-              <EmptyState
-                compact
-                icon={ArrowLeftRight}
-                title="Belum ada transaksi"
-                description="Catat pemasukan atau pengeluaran pertamamu lewat tombol di atas."
-              />
-            ) : (
-              <div className="divide-y">
-                {recent.map((row) => (
-                  <TransactionItem key={row.id} row={row} />
-                ))}
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {footer}
       </div>
+      )}
+
+      {footer}
     </div>
+  );
+}
+
+function CashflowCard({
+  summary,
+  periodWord,
+}: {
+  summary: DashboardViewData["summary"];
+  periodWord: string;
+}) {
+  const { income, expense, net, spentPct } = summary;
+  const flows = [
+    { label: "Pemasukan", value: income, Icon: ArrowDownLeft, tone: "text-income", chip: "bg-income/10" },
+    { label: "Pengeluaran", value: expense, Icon: ArrowUpRight, tone: "text-expense", chip: "bg-expense/10" },
+  ];
+
+  return (
+    <Card className="sm:col-span-2">
+      <CardHeader>
+        <CardTitle className="text-sm font-medium text-muted-foreground">
+          Selisih {periodWord} ini
+        </CardTitle>
+      </CardHeader>
+      <CardContent className="flex flex-1 flex-col gap-5">
+        <div className="space-y-3">
+          {/* selisih minus sebelum gaji tercatat belum berarti boros */}
+          <p
+            className={cn(
+              "money text-3xl font-bold tracking-tight",
+              income > 0 && (net >= 0 ? "text-income" : "text-expense")
+            )}
+          >
+            {net >= 0 ? "+" : ""}
+            <AnimatedMoney value={net} />
+          </p>
+          {spentPct === null ? (
+            <p className="text-sm text-muted-foreground">
+              Belum ada pemasukan tercatat {periodWord} ini.
+            </p>
+          ) : (
+            <div className="space-y-1.5">
+              <div
+                role="progressbar"
+                aria-label="Bagian pemasukan yang sudah terpakai"
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-valuenow={Math.min(100, spentPct)}
+                className="h-2 w-full overflow-hidden rounded-full bg-muted"
+              >
+                <div
+                  className={cn("bar-grow h-full rounded-full", spendingBarColor(spentPct))}
+                  style={{ width: `${Math.min(100, spentPct)}%` }}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {spentPct}% dari pemasukan sudah terpakai
+              </p>
+            </div>
+          )}
+        </div>
+
+        <dl className="mt-auto grid grid-cols-2 gap-3 lg:grid-cols-1">
+          {flows.map(({ label, value, Icon, tone, chip }) => (
+            <div
+              key={label}
+              className="flex min-w-0 flex-col gap-2 rounded-xl bg-muted/50 p-3 lg:flex-row lg:items-center lg:justify-between lg:p-4"
+            >
+              <dt className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+                <span
+                  className={cn(
+                    "stat-chip flex h-7 w-7 shrink-0 items-center justify-center rounded-lg",
+                    chip
+                  )}
+                >
+                  <Icon className={cn("h-4 w-4", tone)} aria-hidden="true" />
+                </span>
+                {label}
+              </dt>
+              <dd className={cn("money text-lg font-bold tracking-tight", tone)}>
+                <AnimatedMoney value={value} />
+              </dd>
+            </div>
+          ))}
+        </dl>
+      </CardContent>
+    </Card>
   );
 }

@@ -7,31 +7,22 @@ type WalletLike = { id: string; name: string; balance: number };
 
 // Putih dengan kepekatan menurun, supaya terbaca di atas gradasi hijau
 // tanpa bergantung pada warna dompet yang dipilih pengguna.
-const SHADES = ["bg-white", "bg-white/70", "bg-white/45", "bg-white/25"];
+const SHADES = ["bg-white", "bg-white/75", "bg-white/55", "bg-white/40", "bg-white/25"];
+const MAX_ROWS = SHADES.length;
 
-// Rincian saldo di kartu Total Saldo: bilah proporsi dan tiga dompet terbesar.
+// Rincian saldo di kartu Total Saldo: bilah proporsi dan dompet terbesar.
 // Maknanya ada di daftar angka; bilahnya hanya penguat visual.
 export function HeroWalletBreakdown({
   wallets,
-  addHref,
+  href,
 }: {
   wallets: WalletLike[];
-  addHref: string;
+  href: string;
 }) {
-  if (wallets.length === 0) {
-    return (
-      <Link
-        href={addHref}
-        className="inline-flex items-center gap-1.5 text-sm font-medium text-white underline-offset-4 hover:underline"
-      >
-        Tambah dompet pertama <ArrowRight className="h-4 w-4" aria-hidden="true" />
-      </Link>
-    );
-  }
-
   const sorted = [...wallets].sort((a, b) => b.balance - a.balance);
-  const shown = sorted.slice(0, 3);
-  const rest = sorted.slice(3);
+  // baris terakhir dipakai untuk gabungan sisanya kalau tidak muat
+  const shown = sorted.length > MAX_ROWS ? sorted.slice(0, MAX_ROWS - 1) : sorted;
+  const rest = sorted.slice(shown.length);
   const restTotal = rest.reduce((sum, w) => sum + w.balance, 0);
 
   const rows = [
@@ -47,7 +38,7 @@ export function HeroWalletBreakdown({
             key: "rest",
             name: `${rest.length} dompet lainnya`,
             balance: restTotal,
-            shade: SHADES[3],
+            shade: SHADES[MAX_ROWS - 1],
           },
         ]
       : []),
@@ -87,6 +78,12 @@ export function HeroWalletBreakdown({
           </li>
         ))}
       </ul>
+      <Link
+        href={href}
+        className="inline-flex items-center gap-1.5 rounded-sm text-sm font-medium text-white underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-white/50 pointer-coarse:py-2"
+      >
+        Kelola dompet <ArrowRight className="h-4 w-4" aria-hidden="true" />
+      </Link>
     </div>
   );
 }

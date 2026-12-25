@@ -91,7 +91,7 @@ export function shiftPeriodKey(key: string, delta: number): string {
   return `${Math.floor(total / 12)}-${pad((total % 12) + 1)}`;
 }
 
-function addDays(date: string, delta: number): string {
+export function addDays(date: string, delta: number): string {
   const [y, m, d] = date.split("-").map(Number);
   return new Date(Date.UTC(y, m - 1, d + delta)).toISOString().slice(0, 10);
 }

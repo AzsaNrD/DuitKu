@@ -18,6 +18,7 @@ import {
   periodKeyOf,
   periodLabel,
   periodNoun,
+  periodRange,
   type PaydayPlan,
 } from "@/lib/period";
 
@@ -32,6 +33,13 @@ export type DashboardSnack = {
   count: number;
 } | null;
 
+type ExpenseCategory = {
+  categoryId: string | null;
+  name: string;
+  color: string;
+  total: number;
+};
+
 export type DashboardInput = {
   today: string;
   // jam saat ini (0-23) menurut waktu Indonesia, untuk sapaan
@@ -40,8 +48,8 @@ export type DashboardInput = {
   userName?: string | null;
   payday: PaydayPlan;
   wallets: WalletWithBalance[];
-  summary: { income: number; expense: number };
-  expenseByCategory: { name: string; color: string; total: number }[];
+  summary: { income: number; expense: number; repaid: number };
+  expenseByCategory: ExpenseCategory[];
   recent: TransactionRow[];
   // urut tipe lalu nama, seperti getUserCategories
   categories: Pick<Category, "id" | "name" | "type" | "color" | "icon">[];
@@ -60,9 +68,14 @@ export type DashboardViewData = {
   isCustomPeriod: boolean;
   wallets: WalletWithBalance[];
   totalBalance: number;
-  summary: { income: number; expense: number; net: number };
-  // untuk dialog Catat Transaksi
-  categories: Pick<Category, "id" | "name" | "type">[];
+  // net = pemasukan dikurangi pengeluaran; spentPct = bagian pemasukan yang
+  // sudah terpakai (null kalau belum ada pemasukan)
+  summary: DashboardInput["summary"] & { net: number; spentPct: number | null };
+  // rentang periode berjalan, untuk tautan ke daftar transaksi
+  range: { start: string; end: string };
+  // langkah awal yang sudah selesai; dashboard baru berisi setelah ada dompet
+  // dan transaksi
+  onboarding: { wallet: boolean; transaction: boolean; allocation: boolean };
   snackCategories: { id: string; name: string; color: string; icon: string }[];
   snack: DashboardSnack;
   snackAllocationLink: SnackAllocationLink | null;
@@ -70,7 +83,7 @@ export type DashboardViewData = {
   // kategori yang pengeluarannya melewati batas, pengganti peringatan kartu
   // Budget lama
   overLimit: { name: string; over: number }[];
-  expenseByCategory: { name: string; color: string; total: number }[];
+  expenseByCategory: ExpenseCategory[];
   goals: {
     id: string;
     name: string;
@@ -102,6 +115,8 @@ export function sortCategoriesLikeServer<T extends { type: string; name: string 
 
 export function buildDashboardView(input: DashboardInput): DashboardViewData {
   const { today, payday, allocation, snack } = input;
+  const { income, expense } = input.summary;
+  const periodKey = periodKeyOf(today, payday);
 
   const snackAllocationLink = snack
     ? compareSnackWithAllocation({
@@ -122,21 +137,22 @@ export function buildDashboardView(input: DashboardInput): DashboardViewData {
     payday,
     greeting: greetingForHour(input.hour),
     firstName: input.userName?.split(" ")[0] || null,
-    periodText: periodLabel(periodKeyOf(today, payday), payday),
+    periodText: periodLabel(periodKey, payday),
     periodWord: periodNoun(payday),
     isCustomPeriod: isCustomPeriod(payday),
     wallets: input.wallets,
     totalBalance: input.wallets.reduce((sum, w) => sum + w.balance, 0),
     summary: {
-      income: input.summary.income,
-      expense: input.summary.expense,
-      net: input.summary.income - input.summary.expense,
+      ...input.summary,
+      net: income - expense,
+      spentPct: income > 0 ? Math.round((expense / income) * 100) : null,
     },
-    categories: input.categories.map((c) => ({
-      id: c.id,
-      name: c.name,
-      type: c.type,
-    })),
+    range: periodRange(periodKey, payday),
+    onboarding: {
+      wallet: input.wallets.length > 0,
+      transaction: input.recent.length > 0,
+      allocation: allocation.hasPlan,
+    },
     snackCategories: input.categories
       .filter((c) => c.type === "expense")
       .map((c) => ({ id: c.id, name: c.name, color: c.color, icon: c.icon })),
@@ -144,11 +160,7 @@ export function buildDashboardView(input: DashboardInput): DashboardViewData {
     snackAllocationLink,
     allocation,
     overLimit,
-    expenseByCategory: input.expenseByCategory.map((c) => ({
-      name: c.name,
-      color: c.color,
-      total: c.total,
-    })),
+    expenseByCategory: input.expenseByCategory,
     goals: input.goals.map((g) => ({
       id: g.id,
       name: g.name,

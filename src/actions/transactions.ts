@@ -30,7 +30,7 @@ import {
   type TransactionInput,
 } from "@/lib/zod-schemas";
 
-const PATHS = ["/transactions", "/dashboard", "/wallets", "/reports", "/allocation", "/goals"];
+const PATHS = ["/transactions", "/dashboard", "/wallets", "/reports", "/allocation", "/goals", "/categories"];
 
 function revalidateAll() {
   PATHS.forEach((p) => revalidatePath(p));

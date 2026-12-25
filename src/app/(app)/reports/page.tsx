@@ -5,6 +5,7 @@ import {
   getBiggestExpense,
   getExpenseByCategory,
   getIncomeByCategory,
+  getLargeExpenseTotal,
   getMonthlyTrend,
   getMonthSummary,
   getPayday,
@@ -16,7 +17,11 @@ import {
   getWalletsWithBalances,
 } from "@/db/queries";
 import { todayString } from "@/lib/format";
-import { buildReportView, resolveReportPeriod } from "@/lib/report";
+import {
+  buildReportView,
+  oneOffThreshold,
+  resolveReportPeriod,
+} from "@/lib/report";
 import { ReportsView } from "./reports-view";
 
 export const metadata: Metadata = { title: "Laporan" };
@@ -69,21 +74,29 @@ export default async function ReportsPage({
     p.isCurrentMonth ? getRecurringRules(userId) : [],
   ]);
 
-  const [weekdayRows, snackSpending, earlySummary, biggest] = p.isFutureMonth
-    ? [[], null, null, null]
-    : await Promise.all([
-        getSpendingByWeekday(
-          userId,
-          p.windowStart,
-          p.windowEnd,
-          snackPlan ? snackPlan.categoryIds : null
-        ),
-        snackPlan
-          ? getSnackSpending(userId, p.range, today, snackPlan.categoryIds)
-          : null,
-        getMonthSummary(userId, p.earlyRange),
-        getBiggestExpense(userId, p.range),
-      ]);
+  const [weekdayRows, snackSpending, earlySummary, biggest, largeExpense] =
+    p.isFutureMonth
+      ? [[], null, null, null, null]
+      : await Promise.all([
+          getSpendingByWeekday(
+            userId,
+            p.windowStart,
+            p.windowEnd,
+            snackPlan ? snackPlan.categoryIds : null
+          ),
+          snackPlan
+            ? getSnackSpending(userId, p.range, today, snackPlan.categoryIds)
+            : null,
+          getMonthSummary(userId, p.earlyRange),
+          getBiggestExpense(userId, p.range),
+          p.isCurrentMonth
+            ? getLargeExpenseTotal(
+                userId,
+                p.range,
+                oneOffThreshold(prevSummary.expense)
+              )
+            : null,
+        ]);
 
   const view = buildReportView(p, {
     summary,
@@ -98,11 +111,12 @@ export default async function ReportsPage({
     savedToSavings,
     wallets,
     dailyExpense,
+    largeExpense,
     weekdayRows,
     snackSpending,
     earlySummary,
     biggest,
   });
 
-  return <ReportsView view={view} dashboardHref="/dashboard" />;
+  return <ReportsView view={view} base="" />;
 }

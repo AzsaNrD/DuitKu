@@ -2,23 +2,16 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { undoableToast, type ActionResult } from "@/lib/action-toast";
+import { useSearchParams } from "next/navigation";
 import {
-  ArrowDownLeft,
   ArrowLeftRight,
-  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Download,
   HandCoins,
-  Pencil,
   Plus,
   Repeat,
-  Scale,
   Search,
-  Trash2,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -30,22 +23,11 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
-import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
-import { CategoryIcon } from "@/components/category-icon";
 import { EmptyState } from "@/components/empty-state";
-import {
-  TransactionFormDialog,
-  type EditableTransaction,
-  type TransactionGuestActions,
-} from "@/components/transaction-form-dialog";
+import { useTransactionForm } from "@/components/transaction-form-provider";
+import { TransactionItem } from "@/components/transaction-item";
 import { deleteTransaction, restoreTransactions } from "@/actions/transactions";
+import { undoableToast, type ActionResult } from "@/lib/action-toast";
 import { formatIDR, formatDate, todayString } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
@@ -54,21 +36,24 @@ import type {
   TransactionFilters,
 } from "@/db/queries";
 import type { Category, Wallet } from "@/db/schema";
+import { TransactionDetailDialog } from "./transaction-detail-dialog";
+import {
+  TransactionFilterBar,
+  useTransactionFilterParams,
+} from "./transaction-filter-bar";
 
 type PageData = Awaited<ReturnType<typeof getTransactionsPage>>;
 
 // override untuk mode tanpa akun (localStorage) — defaultnya action server
 // asli + tombol export CSV lewat /api/export, jadi halaman yang sudah ada
 // (login) tidak perlu berubah sama sekali
-export type TransactionsGuestActions = TransactionGuestActions & {
+export type TransactionsGuestActions = {
   deleteTransaction: (
     id: string
   ) => Promise<ActionResult & { snapshot?: unknown }>;
   restoreTransactions: (snapshot: never) => Promise<ActionResult>;
   onExportCsv: () => void;
 };
-
-const ALL = "__all__";
 
 // kelompokkan baris (sudah terurut tanggal desc) per tanggal,
 // dengan selisih harian (income - expense, transfer diabaikan)
@@ -115,28 +100,13 @@ export function TransactionsClient({
   filters: TransactionFilters;
   guest?: TransactionsGuestActions;
 }) {
-  const router = useRouter();
-  const pathname = usePathname();
   const searchParams = useSearchParams();
-
-  const [formOpen, setFormOpen] = useState(false);
-  const [editing, setEditing] = useState<EditableTransaction | null>(null);
-  const [search, setSearch] = useState(filters.q ?? "");
+  const { setParam, reset } = useTransactionFilterParams();
+  const openForm = useTransactionForm();
+  const [selected, setSelected] = useState<TransactionRow | null>(null);
   const [confirmExport, setConfirmExport] = useState(false);
 
-  function setParam(key: string, value: string | undefined) {
-    const params = new URLSearchParams(searchParams.toString());
-    if (value && value !== ALL) params.set(key, value);
-    else params.delete(key);
-    if (key !== "page") params.delete("page");
-    router.push(`${pathname}?${params.toString()}`);
-  }
-
-  function clearFilters() {
-    setSearch("");
-    router.push(pathname);
-  }
-
+  const base = guest ? "/guest" : "";
   const hasFilters =
     filters.type ||
     filters.walletId ||
@@ -146,25 +116,27 @@ export function TransactionsClient({
     filters.q;
 
   function openEdit(row: TransactionRow) {
-    // baris "adjustment" tidak punya tombol edit (lihat TransactionItem),
-    // guard ini hanya untuk menyempitkan tipe row.type buat TypeScript
+    // penyesuaian saldo tidak punya tombol edit; ini hanya menyempitkan tipe
     if (row.type === "adjustment") return;
-    setEditing({
-      id: row.id,
-      type: row.type,
-      amount: row.amount,
-      walletId: row.walletId,
-      categoryId: row.categoryId,
-      transferToWalletId: row.transferToWalletId,
-      date: row.date,
-      note: row.note,
-      fee: Number(row.fee),
+    setSelected(null);
+    openForm({
+      editing: {
+        id: row.id,
+        type: row.type,
+        amount: row.amount,
+        walletId: row.walletId,
+        categoryId: row.categoryId,
+        transferToWalletId: row.transferToWalletId,
+        date: row.date,
+        note: row.note,
+        fee: Number(row.fee),
+      },
     });
-    setFormOpen(true);
   }
 
   // langsung dihapus tanpa konfirmasi; salah tekan bisa diurungkan dari toast
   function handleDelete(row: TransactionRow) {
+    setSelected(null);
     const deleteFn = guest?.deleteTransaction ?? deleteTransaction;
     const restoreFn = guest?.restoreTransactions ?? restoreTransactions;
     undoableToast(
@@ -196,22 +168,6 @@ export function TransactionsClient({
     else startExport();
   }
 
-  const typeItems = [
-    { value: ALL, label: "Semua Tipe" },
-    { value: "expense", label: "Keluar" },
-    { value: "income", label: "Masuk" },
-    { value: "transfer", label: "Transfer" },
-    { value: "adjustment", label: "Penyesuaian" },
-  ];
-  const walletItems = [
-    { value: ALL, label: "Semua Dompet" },
-    ...wallets.map((w) => ({ value: w.id, label: w.name })),
-  ];
-  const categoryItems = [
-    { value: ALL, label: "Semua Kategori" },
-    ...categories.map((c) => ({ value: c.id, label: c.name })),
-  ];
-
   return (
     <div className="space-y-6">
       <div className="flex items-center justify-between">
@@ -224,151 +180,30 @@ export function TransactionsClient({
           >
             <Download /> <span className="hidden sm:inline">Ekspor</span>
           </Button>
-          {!guest && (
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<Link href="/recurring" />}
-              aria-label="Transaksi berulang"
-            >
-              <Repeat /> <span className="hidden sm:inline">Berulang</span>
-            </Button>
-          )}
-          {!guest && (
-            <Button
-              variant="outline"
-              nativeButton={false}
-              render={<Link href="/splits" />}
-              aria-label="Talangan"
-            >
-              <HandCoins /> <span className="hidden sm:inline">Talangan</span>
-            </Button>
-          )}
           <Button
-            onClick={() => {
-              setEditing(null);
-              setFormOpen(true);
-            }}
-            disabled={wallets.length === 0}
+            variant="outline"
+            nativeButton={false}
+            render={<Link href={`${base}/recurring`} />}
+            aria-label="Transaksi berulang"
           >
-            <Plus /> Catat
+            <Repeat /> <span className="hidden sm:inline">Berulang</span>
+          </Button>
+          <Button
+            variant="outline"
+            nativeButton={false}
+            render={<Link href={`${base}/splits`} />}
+            aria-label="Talangan"
+          >
+            <HandCoins /> <span className="hidden sm:inline">Talangan</span>
           </Button>
         </div>
       </div>
 
-      {wallets.length === 0 && (
-        <Card>
-          <CardContent className="py-6 text-center text-sm text-muted-foreground">
-            Tambahkan dompet dulu di halaman <strong>Dompet</strong> sebelum
-            mencatat transaksi.
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Filter */}
-      <Card>
-        <CardContent className="space-y-3 py-4">
-          <div className="grid gap-2 sm:grid-cols-3">
-            <Select
-              items={typeItems}
-              value={filters.type ?? ALL}
-              onValueChange={(v) => setParam("type", v as string)}
-            >
-              <SelectTrigger className="w-full" aria-label="Filter tipe">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {typeItems.map((i) => (
-                  <SelectItem key={i.value} value={i.value}>
-                    {i.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              items={walletItems}
-              value={filters.walletId ?? ALL}
-              onValueChange={(v) => setParam("wallet", v as string)}
-            >
-              <SelectTrigger className="w-full" aria-label="Filter dompet">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {walletItems.map((i) => (
-                  <SelectItem key={i.value} value={i.value}>
-                    {i.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <Select
-              items={categoryItems}
-              value={filters.categoryId ?? ALL}
-              onValueChange={(v) => setParam("category", v as string)}
-            >
-              <SelectTrigger className="w-full" aria-label="Filter kategori">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {categoryItems.map((i) => (
-                  <SelectItem key={i.value} value={i.value}>
-                    {i.label}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="grid gap-2 sm:grid-cols-3">
-            {/* Kolom tanggal kosong tampil polos di beberapa browser HP (tanpa
-                dd/mm/yyyy), jadi tiap kolom diberi label yang terlihat. */}
-            <label className="space-y-1 text-xs text-muted-foreground">
-              Dari tanggal
-              <Input
-                type="date"
-                value={filters.dateFrom ?? ""}
-                onChange={(e) => setParam("from", e.target.value || undefined)}
-                className="text-foreground"
-              />
-            </label>
-            <label className="space-y-1 text-xs text-muted-foreground">
-              Sampai tanggal
-              <Input
-                type="date"
-                value={filters.dateTo ?? ""}
-                onChange={(e) => setParam("to", e.target.value || undefined)}
-                className="text-foreground"
-              />
-            </label>
-            <form
-              className="flex gap-2 sm:self-end"
-              onSubmit={(e) => {
-                e.preventDefault();
-                setParam("q", search || undefined);
-              }}
-            >
-              <Input
-                aria-label="Cari catatan"
-                placeholder="Cari catatan..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-              />
-              <Button
-                type="submit"
-                variant="outline"
-                size="icon"
-                aria-label="Cari"
-              >
-                <Search className="h-4 w-4" />
-              </Button>
-            </form>
-          </div>
-          {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              <X className="h-4 w-4" /> Reset filter
-            </Button>
-          )}
-        </CardContent>
-      </Card>
+      <TransactionFilterBar
+        filters={filters}
+        wallets={wallets}
+        categories={categories}
+      />
 
       {/* List */}
       {data.rows.length === 0 ? (
@@ -380,7 +215,7 @@ export function TransactionsClient({
                 title="Tidak ada transaksi yang cocok"
                 description="Coba ubah atau reset filter untuk melihat transaksi lainnya."
                 action={
-                  <Button variant="outline" size="sm" onClick={clearFilters}>
+                  <Button variant="outline" size="sm" onClick={reset}>
                     Reset Filter
                   </Button>
                 }
@@ -391,16 +226,9 @@ export function TransactionsClient({
                 title="Belum ada transaksi"
                 description="Mulai catat uang masuk dan keluar supaya keuanganmu terpantau."
                 action={
-                  wallets.length > 0 ? (
-                    <Button
-                      onClick={() => {
-                        setEditing(null);
-                        setFormOpen(true);
-                      }}
-                    >
-                      <Plus /> Catat Transaksi Pertama
-                    </Button>
-                  ) : undefined
+                  <Button onClick={() => openForm()}>
+                    <Plus /> Catat Transaksi Pertama
+                  </Button>
                 }
               />
             )}
@@ -409,7 +237,7 @@ export function TransactionsClient({
       ) : (
         <div className="space-y-4">
           {groupByDate(data.rows).map(({ date, rows, net }) => (
-            <Card key={date}>
+            <Card key={date} className="py-0">
               <CardContent className="p-0">
                 <div className="flex items-center justify-between border-b bg-muted/40 px-4 py-2">
                   <span className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -435,8 +263,7 @@ export function TransactionsClient({
                       key={row.id}
                       row={row}
                       hideDate
-                      onEdit={() => openEdit(row)}
-                      onDelete={() => handleDelete(row)}
+                      onSelect={() => setSelected(row)}
                     />
                   ))}
                 </div>
@@ -473,14 +300,12 @@ export function TransactionsClient({
         </div>
       )}
 
-      {formOpen && (
-        <TransactionFormDialog
-          open={formOpen}
-          onOpenChange={setFormOpen}
-          wallets={wallets}
-          categories={categories}
-          editing={editing}
-          guest={guest}
+      {selected && (
+        <TransactionDetailDialog
+          row={selected}
+          onClose={() => setSelected(null)}
+          onEdit={() => openEdit(selected)}
+          onDelete={() => handleDelete(selected)}
         />
       )}
 
@@ -511,123 +336,6 @@ export function TransactionsClient({
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-export function TransactionItem({
-  row,
-  onEdit,
-  onDelete,
-  hideDate = false,
-}: {
-  row: TransactionRow;
-  onEdit?: () => void;
-  onDelete?: () => void;
-  hideDate?: boolean;
-}) {
-  const isIncome = row.type === "income";
-  const isTransfer = row.type === "transfer";
-  const isAdjustment = row.type === "adjustment";
-  // biaya admin diubah lewat transaksi induknya, jadi barisnya tidak punya
-  // tombol edit (tombol hapus tetap ada)
-  const isFee = !!row.feeForId;
-  const fee = Number(row.fee);
-  // amount penyesuaian bisa negatif (nilai bertanda), beda dari tipe lain
-  const adjustmentAmount = isAdjustment ? Number(row.amount) : 0;
-
-  return (
-    <div className="flex items-center gap-3 px-4 py-3">
-      <span
-        className={cn(
-          "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-white"
-        )}
-        style={{
-          backgroundColor: isTransfer
-            ? "#64748b"
-            : isAdjustment
-              ? "#f59e0b"
-              : (row.categoryColor ?? "#737373"),
-        }}
-      >
-        {isTransfer ? (
-          <ArrowLeftRight className="h-4 w-4" />
-        ) : isAdjustment ? (
-          <Scale className="h-4 w-4" />
-        ) : row.categoryIcon ? (
-          <CategoryIcon icon={row.categoryIcon} className="h-4 w-4" />
-        ) : isIncome ? (
-          <ArrowDownLeft className="h-4 w-4" />
-        ) : (
-          <ArrowUpRight className="h-4 w-4" />
-        )}
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="truncate text-sm font-medium">
-          {isTransfer
-            ? `Transfer: ${row.walletName} → ${row.transferToWalletName ?? "?"}`
-            : isAdjustment
-              ? "Penyesuaian Saldo"
-              : (row.categoryName ?? "Tanpa Kategori")}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {[
-            hideDate ? null : formatDate(row.date),
-            isTransfer ? null : row.walletName,
-            row.note,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          {fee > 0 && (
-            <>
-              {" · "}+ biaya admin <span className="money">{formatIDR(fee)}</span>
-            </>
-          )}
-        </p>
-      </div>
-      <span
-        className={cn(
-          "money shrink-0 text-sm font-semibold",
-          isIncome && "text-income",
-          row.type === "expense" && "text-expense",
-          isAdjustment && "text-warning"
-        )}
-      >
-        {isIncome
-          ? "+"
-          : row.type === "expense"
-            ? "-"
-            : isAdjustment
-              ? adjustmentAmount >= 0
-                ? "+"
-                : "-"
-              : ""}
-        {formatIDR(Math.abs(isAdjustment ? adjustmentAmount : Number(row.amount)))}
-      </span>
-      {(onEdit || onDelete) && (
-        <div className="flex shrink-0 gap-1">
-          {onEdit && !isAdjustment && !isFee && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onEdit}
-              aria-label="Edit transaksi"
-            >
-              <Pencil className="h-4 w-4" />
-            </Button>
-          )}
-          {onDelete && (
-            <Button
-              variant="ghost"
-              size="icon"
-              onClick={onDelete}
-              aria-label="Hapus transaksi"
-            >
-              <Trash2 className="h-4 w-4 text-destructive" />
-            </Button>
-          )}
-        </div>
-      )}
     </div>
   );
 }

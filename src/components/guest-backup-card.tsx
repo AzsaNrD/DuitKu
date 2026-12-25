@@ -1,6 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
+import Link from "next/link";
 import { Download, Upload } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -68,15 +69,21 @@ export function GuestBackupCard() {
   }
 
   return (
-    <Card className="lg:col-span-2">
-      <CardContent className="flex flex-wrap items-center justify-between gap-4 py-5">
+    <Card>
+      <CardContent className="flex flex-wrap items-center justify-between gap-4">
         <div className="min-w-0 max-w-xl space-y-1">
           <p className="font-medium">Cadangan data</p>
           <p className="text-sm text-muted-foreground">
-            Data mode tanpa akun cuma tersimpan di browser ini. Cadangan berisi
-            seluruh datamu (dompet, transaksi, jadwal, impian, talangan, dan
-            alokasi). Unduh sebelum ganti perangkat atau membersihkan browser,
-            lalu pulihkan di perangkat baru.
+            Data mode tanpa akun cuma ada di browser ini. Unduh cadangannya
+            sebelum ganti perangkat, atau{" "}
+            <Link
+              href="/register"
+              className="font-medium text-foreground underline underline-offset-4"
+            >
+              daftar akun gratis
+            </Link>{" "}
+            supaya tersimpan permanen. Yang sudah kamu catat bisa ikut
+            dipindahkan.
           </p>
         </div>
         <div className="flex flex-wrap gap-2">

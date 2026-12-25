@@ -1,5 +1,6 @@
-// Hitungan jatah jajan. Modul ini sengaja tanpa import supaya mudah diuji
-// langsung dan tidak bergantung pada database maupun komponen.
+// Hitungan jatah jajan. Modul ini sengaja tidak bergantung pada database
+// maupun komponen supaya mudah diuji langsung.
+import { addDays } from "@/lib/period";
 
 export const HARI = [
   "Minggu",
@@ -23,12 +24,6 @@ function floorTo(n: number, step = STEP) {
 export function daysInMonth(month: string): number {
   const [y, m] = month.split("-").map(Number);
   return new Date(Date.UTC(y, m, 0)).getUTCDate();
-}
-
-export function addDays(date: string, delta: number): string {
-  const [y, m, d] = date.split("-").map(Number);
-  const dt = new Date(Date.UTC(y, m - 1, d + delta));
-  return dt.toISOString().slice(0, 10);
 }
 
 // 0 = Minggu, sama dengan extract(dow ...) di Postgres

@@ -6,12 +6,10 @@ import {
   getUserCategories,
   getWalletsWithBalances,
 } from "@/db/queries";
-import type { TransactionType } from "@/db/schema";
+import { parseTransactionFilters } from "@/lib/transaction-filters";
 import { TransactionsClient } from "./transactions-client";
 
 export const metadata: Metadata = { title: "Transaksi" };
-
-const TX_TYPES = ["income", "expense", "transfer", "adjustment"] as const;
 
 export default async function TransactionsPage({
   searchParams,
@@ -21,21 +19,10 @@ export default async function TransactionsPage({
   const userId = await requireUserId();
   const params = await searchParams;
 
-  const first = (v: string | string[] | undefined) =>
-    Array.isArray(v) ? v[0] : v;
-
-  const typeParam = first(params.type);
-  const filters = {
-    type: TX_TYPES.includes(typeParam as TransactionType)
-      ? (typeParam as TransactionType)
-      : undefined,
-    walletId: first(params.wallet) || undefined,
-    categoryId: first(params.category) || undefined,
-    dateFrom: first(params.from) || undefined,
-    dateTo: first(params.to) || undefined,
-    q: first(params.q) || undefined,
-    page: Number(first(params.page)) || 1,
-  };
+  const filters = parseTransactionFilters((key) => {
+    const value = params[key];
+    return Array.isArray(value) ? value[0] : value;
+  });
 
   const [data, wallets, categories] = await loadWithDueRecurring(userId, () =>
     Promise.all([

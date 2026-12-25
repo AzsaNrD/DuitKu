@@ -10,7 +10,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { formatDate, formatIDR } from "@/lib/format";
-import { addDays } from "@/lib/snack";
+import { addDays } from "@/lib/period";
 import type { ReportViewData } from "@/lib/report";
 import {
   Card,
@@ -60,15 +60,16 @@ function ChangeBadge({
 // data siap pakai dari buildReportView, jadi tampilannya pasti sama.
 export function ReportsView({
   view,
-  dashboardHref,
+  base,
 }: {
   view: ReportViewData;
-  // tujuan tautan "Atur jatah jajan" (beda antara mode akun dan mode tamu)
-  dashboardHref: string;
+  // awalan alamat tautan: akun "", tamu "/guest"
+  base: "" | "/guest";
 }) {
   const {
     month,
     label,
+    range,
     noun,
     Noun,
     custom,
@@ -293,7 +294,7 @@ export function ReportsView({
             <p className="text-sm text-muted-foreground">
               Mau proyeksi dan frekuensi jajan juga?{" "}
               <Link
-                href={dashboardHref}
+                href={`${base}/dashboard`}
                 className="font-medium text-foreground underline underline-offset-4"
               >
                 Atur jatah jajan di dashboard
@@ -326,11 +327,10 @@ export function ReportsView({
           <CardContent className="flex flex-1 items-center">
             <div className="w-full">
               <ExpensePieChart
-                data={expenseByCategory.map((c) => ({
-                  name: c.name,
-                  color: c.color,
-                  total: c.total,
-                }))}
+                data={expenseByCategory}
+                range={range}
+                base={base}
+                repaid={summary.repaid}
               />
             </div>
           </CardContent>
@@ -343,13 +343,17 @@ export function ReportsView({
           <CardContent className="space-y-6">
             <CategoryBars
               title="Pengeluaran"
+              type="expense"
               items={expenseByCategory}
-              total={expenseByCategory.reduce((sum, c) => sum + c.total, 0)}
+              range={range}
+              base={base}
             />
             <CategoryBars
               title="Pemasukan"
+              type="income"
               items={incomeByCategory}
-              total={summary.income}
+              range={range}
+              base={base}
             />
           </CardContent>
         </Card>

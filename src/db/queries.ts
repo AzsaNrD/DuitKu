@@ -1,17 +1,21 @@
 import {
   and,
+  asc,
   desc,
   eq,
   gte,
   ilike,
   inArray,
+  isNull,
   lte,
+  or,
   sql,
   type SQL,
 } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
+  addDays,
   CALENDAR_PLAN,
   daysBetweenInclusive,
   periodKeyOf,
@@ -26,7 +30,6 @@ import {
   type AllocationOverview,
   type AllocationPlan,
 } from "@/lib/allocation-calc";
-import { addDaysTo as shiftDate } from "@/lib/goal-pace";
 import { EMPTY_WALLET_USAGE, type WalletUsage } from "@/lib/wallet-usage";
 import {
   allocationBuckets,
@@ -47,6 +50,7 @@ import {
   transactions,
   userSettings,
   wallets,
+  type Category,
   type Goal,
   type TransactionType,
   type Wallet,
@@ -253,7 +257,17 @@ export async function getTransactionsPage(
     conditions.push(eq(transactions.categoryId, filters.categoryId));
   if (filters.dateFrom) conditions.push(gte(transactions.date, filters.dateFrom));
   if (filters.dateTo) conditions.push(lte(transactions.date, filters.dateTo));
-  if (filters.q) conditions.push(ilike(transactions.note, `%${filters.q}%`));
+  if (filters.q) {
+    // %, _ dan \ dicari apa adanya, bukan sebagai pola
+    const pattern = `%${filters.q.replace(/[\\%_]/g, "\\$&")}%`;
+    const match = or(
+      ilike(transactions.note, pattern),
+      ilike(categories.name, pattern),
+      ilike(wallets.name, pattern),
+      ilike(transferWallets.name, pattern)
+    );
+    if (match) conditions.push(match);
+  }
 
   const where = and(...conditions);
 
@@ -292,6 +306,12 @@ export async function getTransactionsPage(
     db
       .select({ count: sql<string>`count(*)` })
       .from(transactions)
+      .innerJoin(wallets, eq(transactions.walletId, wallets.id))
+      .leftJoin(categories, eq(transactions.categoryId, categories.id))
+      .leftJoin(
+        transferWallets,
+        eq(transactions.transferToWalletId, transferWallets.id)
+      )
       .where(where),
   ]);
 
@@ -429,6 +449,48 @@ export async function getUserCategories(userId: string) {
     where: eq(categories.userId, userId),
     orderBy: (c, { asc }) => [asc(c.type), asc(c.name)],
   });
+}
+
+export type TransactionFormData = {
+  wallets: Pick<Wallet, "id" | "name">[];
+  categories: Pick<Category, "id" | "name" | "type" | "icon" | "color">[];
+};
+
+// Isi pilihan form transaksi. Kategori diurutkan dari yang paling sering
+// dipakai 90 hari terakhir (biaya admin otomatis tidak dihitung), supaya yang
+// biasa dipilih selalu di depan.
+export async function getTransactionFormData(
+  userId: string,
+  today: string
+): Promise<TransactionFormData> {
+  const [walletRows, categoryRows] = await Promise.all([
+    db
+      .select({ id: wallets.id, name: wallets.name })
+      .from(wallets)
+      .where(eq(wallets.userId, userId))
+      .orderBy(asc(wallets.createdAt)),
+    db
+      .select({
+        id: categories.id,
+        name: categories.name,
+        type: categories.type,
+        icon: categories.icon,
+        color: categories.color,
+      })
+      .from(categories)
+      .leftJoin(
+        transactions,
+        and(
+          eq(transactions.categoryId, categories.id),
+          isNull(transactions.feeForId),
+          gte(transactions.date, addDays(today, -89))
+        )
+      )
+      .where(eq(categories.userId, userId))
+      .groupBy(categories.id)
+      .orderBy(desc(sql`count(${transactions.id})`), asc(categories.name)),
+  ]);
+  return { wallets: walletRows, categories: categoryRows };
 }
 
 // ---------- Jatah jajan ----------
@@ -809,7 +871,7 @@ export async function getAverageDailyExpense(
   today: string,
   windowDays = 90
 ): Promise<{ perDay: number; days: number } | null> {
-  const start = shiftDate(today, -(windowDays - 1));
+  const start = addDays(today, -(windowDays - 1));
   const [row] = await db
     .select({
       total: sql<string>`coalesce(sum(${transactions.amount}), 0)`,
@@ -903,6 +965,26 @@ export async function getBiggestExpense(userId: string, range: DateRange) {
     note: row.note,
     categoryName: row.categoryName ?? "Tanpa Kategori",
   };
+}
+
+// Jumlah pengeluaran yang masing-masing bernilai minAmount atau lebih
+export async function getLargeExpenseTotal(
+  userId: string,
+  range: DateRange,
+  minAmount: number
+): Promise<number> {
+  const [row] = await db
+    .select({ total: sql<string>`coalesce(sum(${transactions.amount}), 0)` })
+    .from(transactions)
+    .where(
+      and(
+        eq(transactions.userId, userId),
+        eq(transactions.type, "expense"),
+        gte(transactions.amount, String(minAmount)),
+        inRange(range)
+      )
+    );
+  return Number(row.total);
 }
 
 // ---------- Talangan ----------

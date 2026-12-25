@@ -1,6 +1,6 @@
 // Laju menabung untuk sebuah impian. Hanya bergantung pada fungsi murni di
 // period.ts, jadi mudah diuji; semua tanggal berupa string "YYYY-MM-DD".
-import { periodStart, shiftPeriodKey, type PaydayPlan } from "@/lib/period";
+import { addDays, periodStart, shiftPeriodKey, type PaydayPlan } from "@/lib/period";
 
 // Dua angka yang dihitung:
 //  1. kebutuhan per gajian supaya tercapai sebelum tanggal target
@@ -32,15 +32,6 @@ const MAX_PROJECTION_DAYS = 365 * 5;
 // jendela (hari) untuk menghitung laju menabung dari perubahan saldo dompet;
 // dipakai halaman Impian versi akun dan tamu
 export const PACE_WINDOW_DAYS = 60;
-
-function toUtc(date: string): number {
-  const [y, m, d] = date.split("-").map(Number);
-  return Date.UTC(y, m - 1, d);
-}
-
-export function addDaysTo(date: string, delta: number): string {
-  return new Date(toUtc(date) + delta * 86_400_000).toISOString().slice(0, 10);
-}
 
 // Berapa kali gajian jatuh dari `from` sampai `to` (keduanya inklusif).
 // Bulan yang tanggal cairnya sudah digeser memakai tanggal gesernya; bulan
@@ -88,7 +79,7 @@ export function computeGoalPace(input: {
   let projectedDate: string | null = null;
   if (remaining > 0 && perDay !== null && perDay > 0) {
     const days = Math.ceil(remaining / perDay);
-    if (days <= MAX_PROJECTION_DAYS) projectedDate = addDaysTo(today, days);
+    if (days <= MAX_PROJECTION_DAYS) projectedDate = addDays(today, days);
   }
 
   let onTrack: boolean | null = null;

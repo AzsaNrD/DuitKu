@@ -7,8 +7,8 @@ import type { Goal } from "@/db/schema";
 import type { GoalWithProgress } from "@/db/queries";
 import type { ActionResult } from "@/lib/action-toast";
 import { todayString } from "@/lib/format";
+import { addDays } from "@/lib/period";
 import {
-  addDaysTo,
   computeGoalPace,
   PACE_WINDOW_DAYS,
   type GoalPace,
@@ -87,7 +87,7 @@ export function computeGoalPaces(
   const payday = computeGuestPayday(data);
   const walletChange = computeWalletNetChange(
     data,
-    addDaysTo(today, -(PACE_WINDOW_DAYS - 1))
+    addDays(today, -(PACE_WINDOW_DAYS - 1))
   );
   const paces: Record<string, GoalPace> = {};
   for (const g of goals) {
