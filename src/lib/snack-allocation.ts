@@ -7,13 +7,14 @@ export type SnackAllocationLink =
   // pemasukan periode ini belum ada (belum tercatat dan belum diisi manual),
   // jadi jatah pos Rp 0 dan perbandingannya tidak berarti
   | { kind: "no-income" }
-  | { kind: "ok"; planned: number; bucketNames: string[] }
-  | { kind: "over"; planned: number; excess: number; bucketNames: string[] };
+  | { kind: "ok"; available: number; bucketNames: string[] }
+  | { kind: "over"; available: number; excess: number; bucketNames: string[] };
 
 type BucketLike = {
   id: string;
   name: string;
-  planned: number;
+  // jatah setelah dipotong kelebihan tabungan
+  available: number;
   categories: { categoryId: string }[];
 };
 
@@ -33,15 +34,15 @@ export function compareSnackWithAllocation(input: {
 
   if (input.incomeUsed <= 0) return { kind: "no-income" };
 
-  const planned = linked.reduce((sum, b) => sum + b.planned, 0);
+  const available = linked.reduce((sum, b) => sum + b.available, 0);
   const bucketNames = linked.map((b) => b.name);
-  if (input.snackLimit > planned) {
+  if (input.snackLimit > available) {
     return {
       kind: "over",
-      planned,
-      excess: input.snackLimit - planned,
+      available,
+      excess: input.snackLimit - available,
       bucketNames,
     };
   }
-  return { kind: "ok", planned, bucketNames };
+  return { kind: "ok", available, bucketNames };
 }

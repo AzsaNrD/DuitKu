@@ -21,7 +21,7 @@ Semuanya jalan di tier gratis: Next.js, Neon Postgres, dan Vercel.
 
 **Merencanakan uang**
 - Alokasi gaji dengan preset 50/30/20, 70/20/10, 40/30/20/10, atau rencanamu sendiri. Tiap pos menampilkan rencana dan realisasi, plus batas pengeluaran per kategori.
-- Pos tabungan menghitung realisasi dari transfer ke dompet tabungan yang kamu hubungkan.
+- Pos tabungan menghitung realisasi dari transfer ke dompet tabungan yang kamu hubungkan. Kalau melebihi rencana, kelebihannya mengurangi jatah pos pengeluaran sesuai porsinya.
 - Jatah jajan: tentukan batas dan kategori yang dihitung, lalu lihat sisa jatah yang aman dipakai hari ini. Aplikasi juga membandingkan batas itu dengan pos alokasi yang memuat kategori jajanmu.
 - Impian dengan progres manual atau mengikuti saldo dompet. Kalau ada tanggal target, kartu menunjukkan berapa yang perlu disisihkan per gajian dan kapan targetnya tercapai dengan laju 60 hari terakhir.
 

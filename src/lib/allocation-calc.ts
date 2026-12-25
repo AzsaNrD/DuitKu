@@ -23,6 +23,10 @@ export type AllocationCategoryProgress = {
 
 export type AllocationBucketProgress = AllocationBucket & {
   planned: number;
+  // potongan dari planned karena tabungan melebihi rencana (0 untuk pos tabungan)
+  shifted: number;
+  // yang benar-benar tersedia untuk pos ini: planned - shifted
+  available: number;
   actual: number;
   // jumlah kategori (pos pengeluaran) atau dompet (pos tabungan) yang terpetakan
   linkedCount: number;
@@ -70,6 +74,36 @@ export const EMPTY_ALLOCATION_PLAN: AllocationPlan = {
   walletLinks: [],
   incomeCategoryIds: [],
 };
+
+// Menabung melebihi rencana berarti uang untuk pos pengeluaran berkurang.
+// Kelebihannya dibagi ke pos pengeluaran sesuai rencananya, supaya jumlah
+// "sisa" semua pos tidak melebihi uang yang masih ada. Kelebihan di satu pos
+// tabungan lebih dulu menutup kekurangan pos tabungan lain.
+function shiftExcessSavings(
+  buckets: { id: string; kind: AllocationBucket["kind"]; planned: number; actual: number }[]
+): Map<string, number> {
+  const expense = buckets.filter((b) => b.kind === "expense");
+  const totalPlanned = expense.reduce((sum, b) => sum + b.planned, 0);
+  const excess = Math.min(
+    totalPlanned,
+    buckets
+      .filter((b) => b.kind === "savings")
+      .reduce((sum, b) => sum + b.actual - b.planned, 0)
+  );
+  const shifted = new Map<string, number>();
+  if (excess <= 0) return shifted;
+
+  // dibulatkan dari jumlah berjalan supaya totalnya tetap persis `excess`
+  let plannedSoFar = 0;
+  let shiftedSoFar = 0;
+  for (const b of expense) {
+    plannedSoFar += b.planned;
+    const target = Math.round((excess * plannedSoFar) / totalPlanned);
+    shifted.set(b.id, target - shiftedSoFar);
+    shiftedSoFar = target;
+  }
+  return shifted;
+}
 
 // Rencana vs realisasi satu periode:
 // - pemasukan = transaksi income periode itu di kategori terpilih (atau override)
@@ -145,7 +179,15 @@ export function buildAllocationOverview(
   );
   const categoryById = new Map(input.categories.map((c) => [c.id, c]));
 
-  const buckets: AllocationBucketProgress[] = p.buckets.map((b) => {
+  const totals = p.buckets.map((b) => ({
+    ...b,
+    planned: Math.round((used * b.percent) / 100),
+    actual: actual.get(b.id) ?? 0,
+  }));
+  const shiftedByBucket = shiftExcessSavings(totals);
+
+  const buckets: AllocationBucketProgress[] = totals.map((b) => {
+    const shifted = shiftedByBucket.get(b.id) ?? 0;
     const categoryIds = p.categoryLinks
       .filter((l) => l.bucketId === b.id)
       .map((l) => l.categoryId);
@@ -167,8 +209,8 @@ export function buildAllocationOverview(
 
     return {
       ...b,
-      planned: Math.round((used * b.percent) / 100),
-      actual: actual.get(b.id) ?? 0,
+      shifted,
+      available: b.planned - shifted,
       linkedCount:
         b.kind === "expense"
           ? categoryIds.length

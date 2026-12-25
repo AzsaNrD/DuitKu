@@ -92,7 +92,7 @@ function AllocationNote({
           <span className="money font-semibold">{formatIDR(link.excess)}</span>{" "}
           dari jatah pos {link.bucketNames.join(", ")} di alokasi (
           <span className="money whitespace-nowrap">
-            {formatIDR(link.planned)}
+            {formatIDR(link.available)}
           </span>{" "}
           {noun} ini).{" "}
           {allocationLink}
@@ -112,7 +112,7 @@ function AllocationNote({
     <p className="text-xs">
       Masih dalam jatah pos {link.bucketNames.join(", ")} di alokasi (
       <span className="money whitespace-nowrap">
-        {formatIDR(link.planned)}
+        {formatIDR(link.available)}
       </span>{" "}
       {noun} ini).
     </p>

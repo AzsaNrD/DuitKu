@@ -44,7 +44,7 @@ function barColor(kind: AllocationBucketProgress["kind"], pct: number) {
 }
 
 function statusText(bucket: AllocationBucketProgress) {
-  const diff = bucket.planned - bucket.actual;
+  const diff = bucket.available - bucket.actual;
   if (bucket.kind === "savings") {
     if (bucket.actual < 0) {
       return { text: `ditarik ${formatIDR(-bucket.actual)}`, tone: "bad" as const };
@@ -71,7 +71,11 @@ export function AllocationBucketRow({
   bucket: AllocationBucketProgress;
   compact?: boolean;
 }) {
-  const pct = bucket.planned > 0 ? (bucket.actual / bucket.planned) * 100 : 0;
+  // jatah yang habis terpotong tabungan tetap dihitung lewat batas kalau terpakai
+  const pct =
+    bucket.planned > 0
+      ? (bucket.actual / Math.max(1, bucket.available)) * 100
+      : 0;
   const clamped = Math.max(0, Math.min(100, pct));
   const status = statusText(bucket);
   const verb = bucket.kind === "savings" ? "tersimpan" : "terpakai";
@@ -109,6 +113,13 @@ export function AllocationBucketRow({
       <p className="money text-xs text-muted-foreground">
         {formatIDR(bucket.actual)} {verb} dari rencana {formatIDR(bucket.planned)}
       </p>
+      {bucket.shifted > 0 && (
+        <p className="text-xs text-muted-foreground">
+          Jatahnya dikurangi{" "}
+          <span className="money">{formatIDR(bucket.shifted)}</span> karena kamu
+          nabung lebih dari rencana.
+        </p>
+      )}
       {!compact && bucket.linkedCount === 0 && (
         <p className="text-xs text-muted-foreground">
           {bucket.kind === "savings"

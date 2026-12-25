@@ -179,7 +179,9 @@ export function AllocationClient({
 
           <p className="text-xs text-muted-foreground">
             Pembagian ini aturan umum, sesuaikan dengan kondisimu. Tabungan
-            dihitung dari transfer ke dan dari dompet tabungan.
+            dihitung dari transfer ke dan dari dompet tabungan. Kalau tabungan
+            melebihi rencana, kelebihannya mengurangi jatah pos pengeluaran
+            sesuai porsinya.
           </p>
         </>
       ) : (
