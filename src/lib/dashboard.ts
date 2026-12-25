@@ -7,13 +7,20 @@
 //
 // Tanpa import modul server atau klien; hanya tipe dan helper murni.
 import type { Category } from "@/db/schema";
-import type { GoalWithProgress, TransactionRow, WalletWithBalance } from "@/db/queries";
+import type {
+  GoalWithProgress,
+  RecurringRow,
+  TransactionRow,
+  WalletWithBalance,
+} from "@/db/queries";
 import type { AllocationOverview } from "@/lib/allocation-calc";
 import {
   compareSnackWithAllocation,
   type SnackAllocationLink,
 } from "@/lib/snack-allocation";
+import { upcomingBills, type UpcomingBill } from "@/lib/upcoming-bills";
 import {
+  addDays,
   isCustomPeriod,
   periodKeyOf,
   periodLabel,
@@ -55,6 +62,9 @@ export type DashboardInput = {
   categories: Pick<Category, "id" | "name" | "type" | "color" | "icon">[];
   goals: GoalWithProgress[];
   allocation: AllocationOverview;
+  // dompet yang terhubung ke pos tabungan
+  savingsWalletIds: string[];
+  recurringRules: RecurringRow[];
   snack: DashboardSnack;
 };
 
@@ -92,7 +102,43 @@ export type DashboardViewData = {
     saved: number;
   }[];
   recent: TransactionRow[];
+  // null kalau tidak ada tagihan berulang yang akan jatuh tempo
+  upcoming: {
+    until: string;
+    bills: UpcomingBill[];
+    total: number;
+    // saldo setelah semua tagihan itu dibayar, tanpa dompet tabungan
+    balanceAfter: number;
+    excludesSavings: boolean;
+  } | null;
 };
+
+// Tagihan ditampilkan sampai akhir periode, tapi menjelang akhir periode
+// tetap melihat seminggu ke depan.
+const MIN_DAYS_AHEAD = 7;
+
+function buildUpcoming(
+  input: DashboardInput,
+  periodEnd: string
+): DashboardViewData["upcoming"] {
+  const weekAhead = addDays(input.today, MIN_DAYS_AHEAD);
+  const until = periodEnd > weekAhead ? periodEnd : weekAhead;
+  const bills = upcomingBills(input.recurringRules, until);
+  if (bills.length === 0) return null;
+
+  const savings = new Set(input.savingsWalletIds);
+  const spendable = input.wallets
+    .filter((w) => !savings.has(w.id))
+    .reduce((sum, w) => sum + w.balance, 0);
+  const total = bills.reduce((sum, b) => sum + b.total, 0);
+  return {
+    until,
+    bills,
+    total,
+    balanceAfter: spendable - total,
+    excludesSavings: savings.size > 0,
+  };
+}
 
 export function greetingForHour(hour: number): string {
   if (hour < 11) return "Selamat pagi";
@@ -117,6 +163,7 @@ export function buildDashboardView(input: DashboardInput): DashboardViewData {
   const { today, payday, allocation, snack } = input;
   const { income, expense } = input.summary;
   const periodKey = periodKeyOf(today, payday);
+  const range = periodRange(periodKey, payday);
 
   const snackAllocationLink = snack
     ? compareSnackWithAllocation({
@@ -147,7 +194,8 @@ export function buildDashboardView(input: DashboardInput): DashboardViewData {
       net: income - expense,
       spentPct: income > 0 ? Math.round((expense / income) * 100) : null,
     },
-    range: periodRange(periodKey, payday),
+    range,
+    upcoming: buildUpcoming(input, range.end),
     onboarding: {
       wallet: input.wallets.length > 0,
       transaction: input.recent.length > 0,

@@ -14,7 +14,7 @@ import {
 } from "lucide-react";
 import { EmptyState } from "@/components/empty-state";
 import { AdjustBalanceDialog } from "@/components/adjust-balance-dialog";
-import { useTransactionForm } from "@/components/transaction-form-provider";
+import { useTransactionForm } from "@/components/transaction-provider";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -334,10 +334,10 @@ function WalletFormDialog({
       ? {
           name: editing.name,
           type: editing.type,
-          initialBalance: Number(editing.initialBalance),
+          initialBalance: Number(editing.initialBalance) || undefined,
           color: editing.color,
         }
-      : { name: "", type: "cash", initialBalance: 0, color: "#6366f1" },
+      : { name: "", type: "cash", color: "#6366f1" },
   });
 
   function onSubmit(data: WalletInput) {
@@ -402,6 +402,8 @@ function WalletFormDialog({
             <AmountInput
               id="wallet-balance"
               min={0}
+              // bukan nilai awal "0": mengetik di depannya mengalikan nominal
+              placeholder="0"
               {...register("initialBalance")}
             />
             {errors.initialBalance && (

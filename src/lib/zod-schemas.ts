@@ -46,6 +46,10 @@ export const registerSchema = z.object({
   password: z.string().min(8, "Password minimal 8 karakter"),
 });
 
+export const profileSchema = z.object({
+  name: z.string().trim().min(2, "Nama minimal 2 karakter").max(50, "Nama maksimal 50 karakter"),
+});
+
 export const walletSchema = z.object({
   name: z.string().min(1, "Nama wajib diisi").max(50),
   type: z.enum(["cash", "bank", "ewallet"]),
@@ -214,6 +218,7 @@ export type SnackPlanInput = z.infer<typeof snackPlanSchema>;
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type RegisterInput = z.infer<typeof registerSchema>;
+export type ProfileInput = z.infer<typeof profileSchema>;
 export type WalletInput = z.infer<typeof walletSchema>;
 export type CategoryInput = z.infer<typeof categorySchema>;
 export type TransactionInput = z.infer<typeof transactionSchema>;

@@ -21,26 +21,40 @@ import {
 import {
   TransactionFormDialog,
   type EditableTransaction,
-  type TransactionGuestActions,
+  type TransactionFormGuestActions,
   type TransactionPreset,
 } from "@/components/transaction-form-dialog";
-import type { TransactionFormData } from "@/db/queries";
+import { TransactionDetailDialog } from "@/components/transaction-detail-dialog";
+import { deleteTransaction, restoreTransactions } from "@/actions/transactions";
+import { undoableToast, type ActionResult } from "@/lib/action-toast";
+import type { TransactionFormData, TransactionRow } from "@/db/queries";
 
 type FormRequest = {
   editing?: EditableTransaction;
   preset?: TransactionPreset;
 };
 
-const OpenFormContext = createContext<(request?: FormRequest) => void>(() => {});
+export type TransactionGuestActions = TransactionFormGuestActions & {
+  deleteTransaction: (
+    id: string
+  ) => Promise<ActionResult & { snapshot?: unknown }>;
+  restoreTransactions: (snapshot: never) => Promise<ActionResult>;
+};
 
-// Satu form transaksi untuk seluruh aplikasi, dipasang di layout. Halaman mana
-// pun cukup memanggil useTransactionForm() untuk mencatat, mengedit, atau
-// transfer.
+const OpenFormContext = createContext<(request?: FormRequest) => void>(() => {});
+const OpenDetailContext = createContext<(row: TransactionRow) => void>(() => {});
+
+// Form dan rincian transaksi cukup satu untuk seluruh aplikasi, dipasang di
+// layout. Halaman mana pun membukanya lewat dua hook ini.
 export function useTransactionForm() {
   return useContext(OpenFormContext);
 }
 
-export function TransactionFormProvider({
+export function useTransactionDetail() {
+  return useContext(OpenDetailContext);
+}
+
+export function TransactionProvider({
   data,
   guest,
   children,
@@ -52,11 +66,59 @@ export function TransactionFormProvider({
   children: React.ReactNode;
 }) {
   const [request, setRequest] = useState<FormRequest | null>(null);
+  const [detail, setDetail] = useState<TransactionRow | null>(null);
   const openForm = useCallback((next: FormRequest = {}) => setRequest(next), []);
+
+  function openFormFrom(row: TransactionRow, mode: "edit" | "repeat") {
+    // penyesuaian saldo tidak punya tombolnya; ini hanya menyempitkan tipe
+    if (row.type === "adjustment") return;
+    const values = {
+      type: row.type,
+      amount: row.amount,
+      walletId: row.walletId,
+      categoryId: row.categoryId,
+      transferToWalletId: row.transferToWalletId,
+      note: row.note,
+      fee: Number(row.fee),
+    };
+    setDetail(null);
+    setRequest(
+      mode === "edit"
+        ? { editing: { ...values, id: row.id, date: row.date } }
+        : { preset: values }
+    );
+  }
+
+  // langsung dihapus tanpa konfirmasi; salah tekan bisa diurungkan dari toast
+  function handleDelete(row: TransactionRow) {
+    setDetail(null);
+    const deleteFn = guest?.deleteTransaction ?? deleteTransaction;
+    const restoreFn = guest?.restoreTransactions ?? restoreTransactions;
+    undoableToast(
+      deleteFn(row.id),
+      restoreFn as (s: unknown) => Promise<ActionResult>,
+      {
+        loading: "Menghapus transaksi...",
+        success: "Transaksi dihapus",
+        restored: "Transaksi dipulihkan",
+      }
+    );
+  }
 
   return (
     <OpenFormContext.Provider value={openForm}>
-      {children}
+      <OpenDetailContext.Provider value={setDetail}>
+        {children}
+      </OpenDetailContext.Provider>
+      {detail && (
+        <TransactionDetailDialog
+          row={detail}
+          onClose={() => setDetail(null)}
+          onEdit={() => openFormFrom(detail, "edit")}
+          onRepeat={() => openFormFrom(detail, "repeat")}
+          onDelete={() => handleDelete(detail)}
+        />
+      )}
       {request && (
         <Suspense>
           <RequestedForm
@@ -78,7 +140,7 @@ function RequestedForm({
   ...request
 }: FormRequest & {
   data: TransactionFormData | Promise<TransactionFormData>;
-  guest?: TransactionGuestActions;
+  guest?: TransactionFormGuestActions;
   onClose: () => void;
 }) {
   const { wallets, categories } = "then" in data ? use(data) : data;

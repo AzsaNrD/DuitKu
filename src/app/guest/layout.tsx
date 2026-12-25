@@ -11,6 +11,8 @@ import { todayString } from "@/lib/format";
 import {
   computeTransactionFormData,
   createGuestTransaction,
+  deleteGuestTransaction,
+  restoreGuestTransactions,
   updateGuestTransaction,
   useGuestData,
 } from "@/lib/guest-store";
@@ -18,6 +20,8 @@ import {
 const GUEST_ACTIONS = {
   createTransaction: createGuestTransaction,
   updateTransaction: updateGuestTransaction,
+  deleteTransaction: deleteGuestTransaction,
+  restoreTransactions: restoreGuestTransactions,
 };
 
 export default function GuestLayout({ children }: { children: React.ReactNode }) {

@@ -40,7 +40,7 @@ import type { TransactionType } from "@/db/schema";
 
 // override untuk mode tanpa akun (localStorage) — defaultnya action server
 // asli, jadi halaman yang sudah ada (login) tidak perlu berubah sama sekali
-export type TransactionGuestActions = {
+export type TransactionFormGuestActions = {
   createTransaction: (input: TransactionInput) => Promise<ActionResult>;
   updateTransaction: (id: string, input: TransactionInput) => Promise<ActionResult>;
 };
@@ -60,13 +60,9 @@ export type EditableTransaction = {
   fee?: number;
 };
 
-// Isian awal untuk transaksi baru (bukan edit), mis. tombol Transfer di
-// kartu dompet yang langsung memilih dompet asalnya
-export type TransactionPreset = {
-  type?: Exclude<TransactionType, "adjustment">;
-  walletId?: string;
-  transferToWalletId?: string;
-};
+// Isian awal untuk transaksi baru, mis. tombol Transfer di kartu dompet atau
+// "Catat lagi" di rincian transaksi. Tanggalnya selalu mulai dari hari ini.
+export type TransactionPreset = Partial<Omit<EditableTransaction, "id" | "date">>;
 
 // Dompet terakhir yang dipakai mencatat jadi pilihan awal berikutnya. Hanya
 // kenyamanan per perangkat, jadi cukup di localStorage.
@@ -100,9 +96,10 @@ export function TransactionFormDialog({
   onClose: () => void;
   editing?: EditableTransaction;
   preset?: TransactionPreset;
-  guest?: TransactionGuestActions;
+  guest?: TransactionFormGuestActions;
 }) {
   const today = todayString();
+  const initial = editing ?? preset;
   const amountRef = useRef<HTMLInputElement | null>(null);
   const [defaultWalletId] = useState(() => {
     const last = readLastWallet();
@@ -116,34 +113,23 @@ export function TransactionFormDialog({
     formState: { errors, isSubmitting },
   } = useForm<TransactionInput>({
     resolver: zodResolver(transactionSchema),
-    defaultValues: editing
-      ? {
-          type: editing.type,
-          amount: Number(editing.amount),
-          walletId: editing.walletId,
-          categoryId: editing.categoryId ?? undefined,
-          transferToWalletId: editing.transferToWalletId ?? undefined,
-          date: editing.date,
-          note: editing.note ?? "",
-          fee: editing.fee ? editing.fee : undefined,
-        }
-      : {
-          type: preset?.type ?? "expense",
-          amount: undefined,
-          walletId: preset?.walletId ?? defaultWalletId,
-          categoryId: undefined,
-          transferToWalletId: preset?.transferToWalletId,
-          date: today,
-          note: "",
-          fee: undefined,
-        },
+    defaultValues: {
+      type: initial?.type ?? "expense",
+      amount: initial?.amount ? Number(initial.amount) : undefined,
+      walletId: initial?.walletId ?? defaultWalletId,
+      categoryId: initial?.categoryId ?? undefined,
+      transferToWalletId: initial?.transferToWalletId ?? undefined,
+      date: editing?.date ?? today,
+      note: initial?.note ?? "",
+      fee: initial?.fee || undefined,
+    },
   });
 
   // Biaya admin jarang dipakai di pengeluaran tunai, jadi disembunyikan
   // sampai dibutuhkan. Terbuka otomatis kalau sedang mengedit transaksi yang
   // punya biaya, atau saat memilih Transfer.
   const [feeOpen, setFeeOpen] = useState(
-    !!editing?.fee || preset?.type === "transfer"
+    !!initial?.fee || preset?.type === "transfer"
   );
   const type = useWatch({ control, name: "type" });
   const walletId = useWatch({ control, name: "walletId" });

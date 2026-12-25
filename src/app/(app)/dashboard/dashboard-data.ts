@@ -6,6 +6,8 @@ import {
   getGoalsWithProgress,
   getMonthSummary,
   getPayday,
+  getProfile,
+  getRecurringRules,
   getSnackOverview,
   getSnackPlan,
   getTransactionsPage,
@@ -21,7 +23,7 @@ import type { DashboardInput } from "@/lib/dashboard";
 export async function loadDashboardInput(
   userId: string,
   today: string
-): Promise<Omit<DashboardInput, "hour" | "userName">> {
+): Promise<Omit<DashboardInput, "hour">> {
   // Semua ringkasan (pemasukan, pengeluaran, pie, alokasi, jajan) memakai
   // periode yang sama: bulan kalender, atau rentang gajian kalau tanggal
   // gajian bukan 1. Jadwal berulang yang jatuh tempo dicatat bersamaan dengan
@@ -36,6 +38,9 @@ export async function loadDashboardInput(
     allocation,
     snack,
     payday,
+    allocationPlan,
+    recurringRules,
+    profile,
   ] = await loadWithDueRecurring(userId, () => {
     // payday, rencana alokasi, dan rencana jajan tidak saling bergantung,
     // jadi diambil bersamaan; baru ringkasan keduanya menunggu payday
@@ -60,6 +65,9 @@ export async function loadDashboardInput(
         getSnackOverview(userId, today, pd, plan)
       ),
       paydayPromise,
+      allocationPlanPromise,
+      getRecurringRules(userId),
+      getProfile(userId),
     ]);
   });
 
@@ -73,6 +81,9 @@ export async function loadDashboardInput(
     categories,
     goals,
     allocation,
+    savingsWalletIds: allocationPlan.walletLinks.map((l) => l.walletId),
+    recurringRules,
     snack,
+    userName: profile?.name,
   };
 }

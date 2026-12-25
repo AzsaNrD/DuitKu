@@ -24,10 +24,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { EmptyState } from "@/components/empty-state";
-import { useTransactionForm } from "@/components/transaction-form-provider";
-import { TransactionItem } from "@/components/transaction-item";
-import { deleteTransaction, restoreTransactions } from "@/actions/transactions";
-import { undoableToast, type ActionResult } from "@/lib/action-toast";
+import { TransactionList } from "@/components/transaction-list";
+import { useTransactionForm } from "@/components/transaction-provider";
 import { formatIDR, formatDate, todayString } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type {
@@ -36,7 +34,6 @@ import type {
   TransactionFilters,
 } from "@/db/queries";
 import type { Category, Wallet } from "@/db/schema";
-import { TransactionDetailDialog } from "./transaction-detail-dialog";
 import {
   TransactionFilterBar,
   useTransactionFilterParams,
@@ -48,10 +45,6 @@ type PageData = Awaited<ReturnType<typeof getTransactionsPage>>;
 // asli + tombol export CSV lewat /api/export, jadi halaman yang sudah ada
 // (login) tidak perlu berubah sama sekali
 export type TransactionsGuestActions = {
-  deleteTransaction: (
-    id: string
-  ) => Promise<ActionResult & { snapshot?: unknown }>;
-  restoreTransactions: (snapshot: never) => Promise<ActionResult>;
   onExportCsv: () => void;
 };
 
@@ -103,7 +96,6 @@ export function TransactionsClient({
   const searchParams = useSearchParams();
   const { setParam, reset } = useTransactionFilterParams();
   const openForm = useTransactionForm();
-  const [selected, setSelected] = useState<TransactionRow | null>(null);
   const [confirmExport, setConfirmExport] = useState(false);
 
   const base = guest ? "/guest" : "";
@@ -114,41 +106,6 @@ export function TransactionsClient({
     filters.dateFrom ||
     filters.dateTo ||
     filters.q;
-
-  function openEdit(row: TransactionRow) {
-    // penyesuaian saldo tidak punya tombol edit; ini hanya menyempitkan tipe
-    if (row.type === "adjustment") return;
-    setSelected(null);
-    openForm({
-      editing: {
-        id: row.id,
-        type: row.type,
-        amount: row.amount,
-        walletId: row.walletId,
-        categoryId: row.categoryId,
-        transferToWalletId: row.transferToWalletId,
-        date: row.date,
-        note: row.note,
-        fee: Number(row.fee),
-      },
-    });
-  }
-
-  // langsung dihapus tanpa konfirmasi; salah tekan bisa diurungkan dari toast
-  function handleDelete(row: TransactionRow) {
-    setSelected(null);
-    const deleteFn = guest?.deleteTransaction ?? deleteTransaction;
-    const restoreFn = guest?.restoreTransactions ?? restoreTransactions;
-    undoableToast(
-      deleteFn(row.id),
-      restoreFn as (s: unknown) => Promise<ActionResult>,
-      {
-        loading: "Menghapus transaksi...",
-        success: "Transaksi dihapus",
-        restored: "Transaksi dipulihkan",
-      }
-    );
-  }
 
   function startExport() {
     if (guest) {
@@ -257,16 +214,7 @@ export function TransactionsClient({
                     </span>
                   )}
                 </div>
-                <div className="divide-y">
-                  {rows.map((row) => (
-                    <TransactionItem
-                      key={row.id}
-                      row={row}
-                      hideDate
-                      onSelect={() => setSelected(row)}
-                    />
-                  ))}
-                </div>
+                <TransactionList rows={rows} hideDate />
               </CardContent>
             </Card>
           ))}
@@ -298,15 +246,6 @@ export function TransactionsClient({
             <ChevronRight className="h-4 w-4" />
           </Button>
         </div>
-      )}
-
-      {selected && (
-        <TransactionDetailDialog
-          row={selected}
-          onClose={() => setSelected(null)}
-          onEdit={() => openEdit(selected)}
-          onDelete={() => handleDelete(selected)}
-        />
       )}
 
       <Dialog open={confirmExport} onOpenChange={setConfirmExport}>

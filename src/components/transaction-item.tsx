@@ -80,14 +80,14 @@ export function TransactionIcon({ row }: { row: TransactionRow }) {
   );
 }
 
-// Satu baris transaksi. Dengan onSelect barisnya jadi tombol pembuka rincian.
+// Satu baris transaksi, sekaligus tombol pembuka rinciannya
 export function TransactionItem({
   row,
   onSelect,
   hideDate = false,
 }: {
   row: TransactionRow;
-  onSelect?: () => void;
+  onSelect: () => void;
   hideDate?: boolean;
 }) {
   const fee = Number(row.fee);
@@ -97,8 +97,12 @@ export function TransactionItem({
     row.note,
   ].filter(Boolean);
 
-  const content = (
-    <>
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
+    >
       <TransactionIcon row={row} />
       <span className="min-w-0 flex-1">
         <span className="block truncate text-sm font-medium">
@@ -114,19 +118,6 @@ export function TransactionItem({
         </span>
       </span>
       <TransactionAmount row={row} className="shrink-0 text-sm" />
-    </>
-  );
-
-  if (!onSelect) {
-    return <div className="flex items-center gap-3 px-4 py-3">{content}</div>;
-  }
-  return (
-    <button
-      type="button"
-      onClick={onSelect}
-      className="flex w-full items-center gap-3 px-4 py-3 text-left outline-none transition-colors hover:bg-muted/50 focus-visible:bg-muted/50 focus-visible:ring-3 focus-visible:ring-ring/50 focus-visible:ring-inset"
-    >
-      {content}
       <ChevronRight
         className="-mr-1 h-4 w-4 shrink-0 text-muted-foreground"
         aria-hidden="true"

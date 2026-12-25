@@ -1,3 +1,4 @@
+import { cache } from "react";
 import {
   and,
   asc,
@@ -30,6 +31,7 @@ import {
   type AllocationOverview,
   type AllocationPlan,
 } from "@/lib/allocation-calc";
+import { TIMEZONE } from "@/lib/format";
 import { EMPTY_WALLET_USAGE, type WalletUsage } from "@/lib/wallet-usage";
 import {
   allocationBuckets,
@@ -37,6 +39,7 @@ import {
   allocationIncomeCategories,
   allocationIncomeOverrides,
   allocationWalletLinks,
+  authAccounts,
   categories,
   categoryLimits,
   goals,
@@ -49,6 +52,7 @@ import {
   splits,
   transactions,
   userSettings,
+  users,
   wallets,
   type Category,
   type Goal,
@@ -251,8 +255,14 @@ export async function getTransactionsPage(
   const transferWallets = alias(wallets, "transfer_wallets");
   const conditions: SQL[] = [eq(transactions.userId, userId)];
   if (filters.type) conditions.push(eq(transactions.type, filters.type));
-  if (filters.walletId)
-    conditions.push(eq(transactions.walletId, filters.walletId));
+  // transfer masuk ke dompet itu ikut tampil, bukan hanya yang keluar darinya
+  if (filters.walletId) {
+    const match = or(
+      eq(transactions.walletId, filters.walletId),
+      eq(transactions.transferToWalletId, filters.walletId)
+    );
+    if (match) conditions.push(match);
+  }
   if (filters.categoryId)
     conditions.push(eq(transactions.categoryId, filters.categoryId));
   if (filters.dateFrom) conditions.push(gte(transactions.date, filters.dateFrom));
@@ -450,6 +460,33 @@ export async function getUserCategories(userId: string) {
     orderBy: (c, { asc }) => [asc(c.type), asc(c.name)],
   });
 }
+
+// Data akun untuk menu profil dan sapaan. Dibaca dari database, bukan dari
+// session, supaya nama yang baru diganti langsung berlaku di semua perangkat.
+export const getProfile = cache(async (userId: string) => {
+  const [user, google] = await Promise.all([
+    db.query.users.findFirst({ where: eq(users.id, userId) }),
+    db.query.authAccounts.findFirst({
+      where: and(
+        eq(authAccounts.userId, userId),
+        eq(authAccounts.provider, "google")
+      ),
+    }),
+  ]);
+  if (!user) return null;
+  return {
+    name: user.name,
+    email: user.email,
+    image: user.image,
+    joined: user.createdAt.toLocaleDateString("en-CA", { timeZone: TIMEZONE }),
+    loginMethods: [
+      ...(user.hashedPassword ? ["Email dan password"] : []),
+      ...(google ? ["Google"] : []),
+    ],
+  };
+});
+
+export type Profile = NonNullable<Awaited<ReturnType<typeof getProfile>>>;
 
 export type TransactionFormData = {
   wallets: Pick<Wallet, "id" | "name">[];

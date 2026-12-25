@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 
 // Satu pembacaan session per request: layout dan page memanggil ini
 // bersamaan, dan cache() membuat panggilan kedua tidak mengulang kerja.
-export const getSession = cache(() => auth());
+const getSession = cache(() => auth());
 
 // Ambil user id dari session; redirect ke /login jika belum login.
 // Dipakai di setiap server action & page terproteksi supaya

@@ -6,28 +6,28 @@
 // yang sudah menutupnya tidak akan melihatnya lagi. Biarkan tetap ringkas:
 // cukup 3 sampai 5 butir, satu kalimat tiap butir.
 export const WHATS_NEW = {
-  id: "2026-12-25",
+  id: "2026-12-25-tagihan",
   title: "Ada yang baru nih!",
   items: [
     {
-      title: "Catat dari mana aja",
-      desc: "Tombol + sekarang ada di semua halaman, jadi nggak perlu balik ke Dashboard dulu.",
+      title: "Tagihan mendatang di Dashboard",
+      desc: "Kelihatan tagihan apa aja yang bakal datang dan sisa uangmu setelah semuanya dibayar.",
     },
     {
-      title: "Nyatet jadi lebih kilat",
-      desc: "Kategori tinggal tekan ikonnya, dompet terakhirmu langsung kepilih, dan ada tombol Kemarin.",
+      title: "Catat lagi sekali tekan",
+      desc: "Beli kopi yang sama lagi? Buka transaksinya, tekan Catat lagi, beres.",
     },
     {
-      title: "Daftar transaksi lebih lega",
-      desc: "Tekan transaksinya buat lihat rincian, edit, atau hapus. Nyari juga bisa pakai nama kategori dan dompet.",
+      title: "Alokasi ikut menyesuaikan",
+      desc: "Kalau nabung lebih dari rencana, jatah pos lain otomatis berkurang sesuai porsinya.",
     },
     {
-      title: "Dashboard lebih ringkas",
-      desc: "Scroll-nya jauh lebih pendek, dan kategori di grafik bisa ditekan buat lihat transaksinya.",
+      title: "Filter dompet lebih lengkap",
+      desc: "Transfer yang masuk ke dompet itu sekarang ikut muncul.",
     },
     {
-      title: "Proyeksi laporan makin masuk akal",
-      desc: "Belanja besar yang cuma sekali nggak lagi dianggap bakal kejadian terus.",
+      title: "Ada menu Profil",
+      desc: "Buat yang punya akun, ganti nama lewat foto di pojok kanan atas.",
     },
   ],
 } as const;

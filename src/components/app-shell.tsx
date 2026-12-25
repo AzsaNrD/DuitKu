@@ -9,8 +9,10 @@ import {
 } from "@/components/nav-pending";
 import { QuickAddButton, QuickAddFab } from "@/components/quick-add";
 import { ThemeToggle } from "@/components/theme-toggle";
-import { TransactionFormProvider } from "@/components/transaction-form-provider";
-import type { TransactionGuestActions } from "@/components/transaction-form-dialog";
+import {
+  TransactionProvider,
+  type TransactionGuestActions,
+} from "@/components/transaction-provider";
 import type { TransactionFormData } from "@/db/queries";
 
 // Kerangka halaman (sidebar, header, menu bawah, tombol catat) yang dipakai
@@ -36,7 +38,7 @@ export function AppShell({
   return (
     <NavPendingProvider>
       <NavProgressBar />
-      <TransactionFormProvider data={formData} guest={guest}>
+      <TransactionProvider data={formData} guest={guest}>
         <div className="flex min-h-screen w-full">
           {/* Sidebar (desktop) */}
           <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-background p-5 md:flex">
@@ -84,7 +86,7 @@ export function AppShell({
           <QuickAddFab />
           <BottomNav base={base} />
         </div>
-      </TransactionFormProvider>
+      </TransactionProvider>
     </NavPendingProvider>
   );
 }

@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useTransactionForm } from "@/components/transaction-form-provider";
+import { useTransactionForm } from "@/components/transaction-provider";
 
 // Tombol catat yang ada di semua halaman: di header untuk layar lebar, dan
 // melayang di atas menu bawah untuk HP supaya terjangkau jempol.

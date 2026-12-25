@@ -28,10 +28,11 @@ import {
   AllocationSplitBar,
   spendingBarColor,
 } from "@/components/allocation-progress";
-import { TransactionItem } from "@/components/transaction-item";
+import { TransactionList } from "@/components/transaction-list";
 import type { SnackGuestActions } from "@/components/snack-settings";
 import type { DashboardViewData } from "@/lib/dashboard";
 import { OnboardingCard } from "./onboarding-card";
+import { UpcomingBillsCard } from "./upcoming-bills-card";
 
 // Tampilan Dashboard yang dipakai halaman akun (dirender di server) dan
 // halaman tamu (dirender di klien). Sengaja tanpa "use client" dan tanpa
@@ -125,6 +126,15 @@ export function DashboardView({
           guest={snackActions}
         />
 
+        {view.upcoming && (
+          <UpcomingBillsCard
+            upcoming={view.upcoming}
+            today={view.today}
+            base={base}
+            className="sm:col-span-2 lg:col-span-4"
+          />
+        )}
+
         {/* Alokasi pendapatan periode berjalan */}
         <Card className="sm:col-span-2 lg:col-span-4">
           <CardHeader className="flex flex-row items-start justify-between gap-2">
@@ -201,11 +211,7 @@ export function DashboardView({
             </Button>
           </CardHeader>
           <CardContent className="p-0 pb-2">
-            <div className="divide-y">
-              {recent.map((row) => (
-                <TransactionItem key={row.id} row={row} />
-              ))}
-            </div>
+            <TransactionList rows={recent} />
           </CardContent>
         </Card>
 

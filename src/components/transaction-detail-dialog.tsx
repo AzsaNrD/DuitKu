@@ -1,4 +1,4 @@
-import { Pencil, Trash2 } from "lucide-react";
+import { Pencil, RotateCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -21,16 +21,18 @@ export function TransactionDetailDialog({
   row,
   onClose,
   onEdit,
+  onRepeat,
   onDelete,
 }: {
   row: TransactionRow;
   onClose: () => void;
   onEdit: () => void;
+  onRepeat: () => void;
   onDelete: () => void;
 }) {
   const fee = Number(row.fee);
   // biaya admin diubah lewat transaksi induknya; penyesuaian saldo dibuat
-  // ulang dari halaman Dompet. Keduanya tetap bisa dihapus.
+  // ulang dari halaman Dompet. Keduanya hanya bisa dihapus.
   const isFee = !!row.feeForId;
   const editable = !isFee && row.type !== "adjustment";
 
@@ -82,9 +84,14 @@ export function TransactionDetailDialog({
             <Trash2 /> Hapus
           </Button>
           {editable && (
-            <Button onClick={onEdit}>
-              <Pencil /> Edit
-            </Button>
+            <>
+              <Button variant="outline" onClick={onRepeat}>
+                <RotateCw /> Catat lagi
+              </Button>
+              <Button onClick={onEdit}>
+                <Pencil /> Edit
+              </Button>
+            </>
           )}
         </DialogFooter>
       </DialogContent>

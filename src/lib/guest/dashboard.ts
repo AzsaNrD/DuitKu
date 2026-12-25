@@ -12,6 +12,7 @@ import {
   computeAllocationPlan,
 } from "@/lib/guest/allocation";
 import { computeGoalsWithProgress } from "@/lib/guest/goals";
+import { computeRecurringRules } from "@/lib/guest/recurring";
 import { computeSnackOverview, computeSnackPlan } from "@/lib/guest/snack";
 import {
   getGuestExpenseByCategory,
@@ -27,6 +28,7 @@ export function computeGuestDashboardInput(
   const payday = computeGuestPayday(data);
   const key = periodKeyOf(today, payday);
   const range = periodRange(key, payday);
+  const allocationPlan = computeAllocationPlan(data);
 
   return {
     today,
@@ -41,8 +43,10 @@ export function computeGuestDashboardInput(
       data,
       key,
       payday,
-      computeAllocationPlan(data)
+      allocationPlan
     ),
+    savingsWalletIds: allocationPlan.walletLinks.map((l) => l.walletId),
+    recurringRules: computeRecurringRules(data),
     snack: computeSnackOverview(data, today, payday, computeSnackPlan(data)),
   };
 }

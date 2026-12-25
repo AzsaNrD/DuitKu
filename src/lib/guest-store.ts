@@ -385,9 +385,21 @@ export function updateGuestData(fn: (current: GuestData) => GuestData) {
   commit(fn(loadGuestData()));
 }
 
+// Tab lain mengubah data: buang cache supaya perubahan berikutnya di tab ini
+// tidak menimpa catatan dari tab itu.
+function onStorage(event: StorageEvent) {
+  if (event.key !== null && event.key !== STORAGE_KEY) return;
+  cache = null;
+  listeners.forEach((l) => l());
+}
+
 function subscribeGuestData(callback: () => void): () => void {
+  if (listeners.size === 0) window.addEventListener("storage", onStorage);
   listeners.add(callback);
-  return () => listeners.delete(callback);
+  return () => {
+    listeners.delete(callback);
+    if (listeners.size === 0) window.removeEventListener("storage", onStorage);
+  };
 }
 
 // Hook reaktif dipakai halaman guest — re-render otomatis tiap ada mutasi,
@@ -954,7 +966,12 @@ export function computeTransactionsPage(
 
   const filtered = data.transactions.filter((t) => {
     if (filters.type && t.type !== filters.type) return false;
-    if (filters.walletId && t.walletId !== filters.walletId) return false;
+    if (
+      filters.walletId &&
+      t.walletId !== filters.walletId &&
+      t.transferToWalletId !== filters.walletId
+    )
+      return false;
     if (filters.categoryId && t.categoryId !== filters.categoryId) return false;
     if (filters.dateFrom && t.date < filters.dateFrom) return false;
     if (filters.dateTo && t.date > filters.dateTo) return false;

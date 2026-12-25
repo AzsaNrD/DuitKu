@@ -15,7 +15,7 @@ Semuanya jalan di tier gratis: Next.js, Neon Postgres, dan Vercel.
 - Biaya admin opsional di pengeluaran dan transfer. Biayanya tercatat sebagai pengeluaran di kategori Biaya Admin dan tertaut ke transaksinya, jadi ikut berubah atau terhapus bersamanya.
 - Kategori bawaan yang bisa kamu tambah sendiri, lengkap dengan ikon dan warna.
 - Sesuaikan saldo: ketik saldo sebenarnya, selisihnya tercatat sebagai penyesuaian.
-- Transaksi berulang untuk gaji, tagihan, langganan, atau transfer rutin ke dompet tabungan.
+- Transaksi berulang untuk gaji, tagihan, langganan, atau transfer rutin ke dompet tabungan. Tagihan yang akan datang tampil di Dashboard beserta sisa saldo setelah dibayar.
 - Talangan atau patungan: catat pengeluaran yang kamu bayar dulu untuk teman, tentukan siapa saja yang ikut dan bagiannya (nominal boleh dikosongkan dulu), lihat sisa yang belum dibagi, bagi rata sisanya, lalu catat saat mereka mengembalikan uangnya. Ada rekap per orang, dan uang yang kembali bisa langsung masuk ke dompet.
 - Dompet yang masih punya transfer, jadwal berulang, impian, atau pos alokasi tidak bisa dihapus, supaya saldo dompet lain tidak berubah diam-diam.
 

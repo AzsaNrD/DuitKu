@@ -9,8 +9,6 @@ import {
 import {
   computeTransactionsPage,
   computeWalletsWithBalances,
-  deleteGuestTransaction,
-  restoreGuestTransactions,
   downloadGuestTransactionsCsv,
   useGuestData,
 } from "@/lib/guest-store";
@@ -40,8 +38,6 @@ function GuestTransactionsContent() {
 
   const actions = useMemo<TransactionsGuestActions>(
     () => ({
-      deleteTransaction: deleteGuestTransaction,
-      restoreTransactions: restoreGuestTransactions,
       onExportCsv: () => downloadGuestTransactionsCsv(filters),
     }),
     [filters]
