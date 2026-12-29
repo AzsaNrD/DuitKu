@@ -160,6 +160,15 @@ function netExpense(gross: number, repaid: number) {
   return Math.max(0, gross - repaid);
 }
 
+// Semua tanggal yang punya transaksi, untuk hitungan minggu beruntun
+export async function getTransactionDates(userId: string): Promise<string[]> {
+  const rows = await db
+    .selectDistinct({ date: transactions.date })
+    .from(transactions)
+    .where(eq(transactions.userId, userId));
+  return rows.map((r) => r.date);
+}
+
 // Total pemasukan & pengeluaran satu bulan kalender atau satu periode gajian
 // (transfer tidak dihitung). repaid = uang Talangan yang kembali, sudah
 // dikurangkan dari expense.

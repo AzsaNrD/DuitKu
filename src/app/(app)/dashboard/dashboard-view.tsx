@@ -32,6 +32,7 @@ import { TransactionList } from "@/components/transaction-list";
 import type { SnackGuestActions } from "@/components/snack-settings";
 import type { DashboardViewData } from "@/lib/dashboard";
 import { OnboardingCard } from "./onboarding-card";
+import { StreakCard } from "./streak-card";
 import { UpcomingBillsCard } from "./upcoming-bills-card";
 
 // Tampilan Dashboard yang dipakai halaman akun (dirender di server) dan
@@ -134,6 +135,12 @@ export function DashboardView({
             className="sm:col-span-2 lg:col-span-4"
           />
         )}
+
+        <StreakCard
+          streak={view.streak}
+          today={view.today}
+          className="sm:col-span-2 lg:col-span-4"
+        />
 
         {/* Alokasi pendapatan periode berjalan */}
         <Card className="sm:col-span-2 lg:col-span-4">

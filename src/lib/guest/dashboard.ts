@@ -37,6 +37,7 @@ export function computeGuestDashboardInput(
     summary: getGuestMonthSummary(data, range),
     expenseByCategory: getGuestExpenseByCategory(data, range),
     recent: computeRecentTransactions(data, 6),
+    recordDates: data.transactions.map((t) => t.date),
     categories: sortCategoriesLikeServer(data.categories),
     goals: computeGoalsWithProgress(data),
     allocation: computeAllocationOverview(

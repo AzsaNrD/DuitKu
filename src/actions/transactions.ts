@@ -11,9 +11,10 @@ import {
   transactions,
   wallets,
 } from "@/db/schema";
-import { getWalletsWithBalances } from "@/db/queries";
+import { getTransactionDates, getWalletsWithBalances } from "@/db/queries";
 import { requireUserId } from "@/lib/require-user";
 import { todayString } from "@/lib/format";
+import { extendedStreak } from "@/lib/streak";
 import {
   FEE_CATEGORY_COLOR,
   FEE_CATEGORY_ICON,
@@ -103,6 +104,7 @@ export async function createTransaction(input: TransactionInput) {
   }
 
   const values = toValues(userId, parsed.data);
+  const datesBefore = await getTransactionDates(userId);
   const fee = feeApplies(parsed.data.type) ? (parsed.data.fee ?? 0) : 0;
   if (fee > 0) {
     // satu perintah INSERT untuk induk dan biayanya, supaya keduanya
@@ -119,7 +121,10 @@ export async function createTransaction(input: TransactionInput) {
     await db.insert(transactions).values(values);
   }
   revalidateAll();
-  return { success: true };
+  return {
+    success: true,
+    streak: extendedStreak(datesBefore, values.date, todayString()),
+  };
 }
 
 export async function updateTransaction(id: string, input: TransactionInput) {

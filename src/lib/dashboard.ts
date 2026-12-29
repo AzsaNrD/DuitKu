@@ -18,6 +18,7 @@ import {
   compareSnackWithAllocation,
   type SnackAllocationLink,
 } from "@/lib/snack-allocation";
+import { buildStreak, type Streak } from "@/lib/streak";
 import { upcomingBills, type UpcomingBill } from "@/lib/upcoming-bills";
 import {
   addDays,
@@ -58,6 +59,8 @@ export type DashboardInput = {
   summary: { income: number; expense: number; repaid: number };
   expenseByCategory: ExpenseCategory[];
   recent: TransactionRow[];
+  // tanggal yang punya transaksi
+  recordDates: string[];
   // urut tipe lalu nama, seperti getUserCategories
   categories: Pick<Category, "id" | "name" | "type" | "color" | "icon">[];
   goals: GoalWithProgress[];
@@ -102,6 +105,7 @@ export type DashboardViewData = {
     saved: number;
   }[];
   recent: TransactionRow[];
+  streak: Streak;
   // null kalau tidak ada tagihan berulang yang akan jatuh tempo
   upcoming: {
     until: string;
@@ -217,5 +221,6 @@ export function buildDashboardView(input: DashboardInput): DashboardViewData {
       saved: g.saved,
     })),
     recent: input.recent,
+    streak: buildStreak(input.recordDates, today),
   };
 }

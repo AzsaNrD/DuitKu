@@ -18,6 +18,10 @@ export const WHATS_NEW = {
       desc: "Kalau tabungan impianmu sudah penuh, ada hujan koin dan konfeti.",
     },
     {
+      title: "Hitungan minggu beruntun",
+      desc: "Di Dashboard kelihatan sudah berapa minggu kamu rutin mencatat. Lagi hemat dan tidak jajan beberapa hari? Hitungannya tetap lanjut.",
+    },
+    {
       title: "Animasinya bisa dimatikan",
       desc: "Tekan ikon matahari atau bulan di atas, lalu matikan Animasi 3D.",
     },

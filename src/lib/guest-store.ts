@@ -41,6 +41,7 @@ import type {
 import type { ActionResult } from "@/lib/action-toast";
 import { DEFAULT_CATEGORIES } from "@/lib/default-categories";
 import { todayString } from "@/lib/format";
+import { extendedStreak } from "@/lib/streak";
 import { buildTransactionsCsv } from "@/lib/transactions-csv";
 import {
   FEE_CATEGORY_COLOR,
@@ -724,6 +725,7 @@ export async function createGuestTransaction(
     return { error: parsed.error.issues[0]?.message ?? "Data tidak valid" };
   }
   let current = loadGuestData();
+  const datesBefore = current.transactions.map((t) => t.date);
   const values = toTransactionValues(parsed.data);
   const tx: Transaction = {
     id: makeId(),
@@ -744,7 +746,10 @@ export async function createGuestTransaction(
     });
   }
   commit({ ...current, transactions: [...current.transactions, ...added] });
-  return { success: true };
+  return {
+    success: true,
+    streak: extendedStreak(datesBefore, values.date, todayString()),
+  };
 }
 
 export async function updateGuestTransaction(

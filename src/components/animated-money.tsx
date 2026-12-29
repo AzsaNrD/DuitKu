@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { isCelebrating } from "@/lib/celebration/celebrate";
 import { formatIDR } from "@/lib/format";
 
 // Nominal yang menghitung naik dari 0 ke nilai akhir (ease-out expo:
@@ -35,6 +36,13 @@ export function AnimatedMoney({
     let t0 = 0;
     const timer = window.setTimeout(() => {
       const tick = (now: number) => {
+        // selama perayaan menutupi layar, tunggu di angka lama
+        if (isCelebrating()) {
+          t0 = 0;
+          setShown(start);
+          frame = requestAnimationFrame(tick);
+          return;
+        }
         if (!t0) t0 = now;
         const p = Math.min(1, (now - t0) / duration);
         const eased = p === 1 ? 1 : 1 - Math.pow(2, -10 * p);

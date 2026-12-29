@@ -1,10 +1,14 @@
 import { toast } from "sonner";
 import { celebrate, type Celebration } from "@/lib/celebration/celebrate";
+import { streakLabel } from "@/lib/streak";
 
 // Bentuk hasil yang seragam dipakai server action maupun fungsi guest-store
 // (mode tanpa akun), supaya keduanya bisa dipakai bergantian oleh komponen
 // yang sama lewat actionToast.
-export type ActionResult = { error?: string } | { success: boolean };
+// `streak` hanya terisi kalau catatan baru menambah hitungan minggu beruntun.
+export type ActionResult =
+  | { error?: string }
+  | { success: boolean; streak?: number };
 
 // Jalankan server action di latar dengan toast loading → sukses/gagal.
 // Dipanggil SETELAH dialog ditutup supaya UI terasa instan;
@@ -18,12 +22,16 @@ export function actionToast(
   promise
     .then((res) => {
       if (res && "error" in res && res.error) throw new Error(res.error);
-      if (messages.celebration && celebrate(messages.celebration)) {
+      const streak = "streak" in res ? res.streak : undefined;
+      if (messages.celebration && celebrate({ ...messages.celebration, streak })) {
         // Sonner memunculkan toast lewat timer. Mode tanpa akun selesai
         // seketika, dan toast yang ditutup sebelum muncul akan tertinggal.
         setTimeout(() => toast.dismiss(id));
       } else {
-        toast.success(messages.success, { id });
+        toast.success(messages.success, {
+          id,
+          description: streak && streakLabel(streak),
+        });
       }
     })
     .catch((e: Error) => showError(e, id));

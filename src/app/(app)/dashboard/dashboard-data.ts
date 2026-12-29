@@ -10,6 +10,7 @@ import {
   getRecurringRules,
   getSnackOverview,
   getSnackPlan,
+  getTransactionDates,
   getTransactionsPage,
   getUserCategories,
   getWalletsWithBalances,
@@ -33,6 +34,7 @@ export async function loadDashboardInput(
     summary,
     expenseByCategory,
     recent,
+    recordDates,
     categories,
     goals,
     allocation,
@@ -56,6 +58,7 @@ export async function loadDashboardInput(
         getExpenseByCategory(userId, periodRange(periodKeyOf(today, pd), pd))
       ),
       getTransactionsPage(userId, { pageSize: 6 }),
+      getTransactionDates(userId),
       getUserCategories(userId),
       getGoalsWithProgress(userId),
       Promise.all([paydayPromise, allocationPlanPromise]).then(([pd, plan]) =>
@@ -78,6 +81,7 @@ export async function loadDashboardInput(
     summary,
     expenseByCategory,
     recent: recent.rows,
+    recordDates,
     categories,
     goals,
     allocation,

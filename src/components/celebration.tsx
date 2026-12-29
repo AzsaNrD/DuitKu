@@ -1,9 +1,15 @@
 "use client";
 
 import { useEffect, useId, useRef, useState } from "react";
-import { registerCelebrationHost, type Celebration } from "@/lib/celebration/celebrate";
+import { Flame } from "lucide-react";
+import {
+  endCelebration,
+  registerCelebrationHost,
+  type Celebration,
+} from "@/lib/celebration/celebrate";
 import { formatIDR } from "@/lib/format";
 import { loadStage } from "@/lib/celebration/load";
+import { streakLabel } from "@/lib/streak";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
@@ -40,8 +46,13 @@ export function CelebrationHost() {
     });
   }, []);
 
+  function handleDone() {
+    setShown(null);
+    endCelebration();
+  }
+
   return shown && (
-    <CelebrationOverlay key={shown.id} {...shown} onDone={() => setShown(null)} />
+    <CelebrationOverlay key={shown.id} {...shown} onDone={handleDone} />
   );
 }
 
@@ -52,6 +63,7 @@ function CelebrationOverlay({
   title,
   amount,
   detail,
+  streak,
   onDone,
 }: Shown & { onDone: () => void }) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -115,6 +127,12 @@ function CelebrationOverlay({
         </p>
         {detail && (
           <p className="truncate text-sm text-muted-foreground">{detail}</p>
+        )}
+        {streak && (
+          <p className="mx-auto flex w-fit items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-sm font-semibold text-primary">
+            <Flame className="h-4 w-4" aria-hidden="true" />
+            {streakLabel(streak)}
+          </p>
         )}
         <Button size="lg" className="mt-5 min-w-40">
           Lanjut
