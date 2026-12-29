@@ -141,8 +141,15 @@ export type ReportInputs = {
   // jumlah pengeluaran yang masing-masing >= oneOffThreshold, termasuk yang
   // dibuat jadwal berulang
   largeExpense: number | null;
+  // tanpa belanja besar; jumlah yang dikeluarkan ada di weekdayExcluded
   weekdayRows: { dow: number; total: number }[];
-  snackSpending: { spentMonth: number; count: number } | null;
+  weekdayExcluded: number;
+  // large = bagian yang masing-masing >= oneOffThreshold
+  snackSpending: {
+    spentMonth: number;
+    count: number;
+    large: { total: number; count: number };
+  } | null;
   earlySummary: { expense: number } | null;
   biggest: {
     amount: number;
@@ -256,6 +263,7 @@ export function buildReportView(
             total: totalsByDow.get(dow) ?? 0,
             occurrences: occ,
           })),
+          excluded: input.weekdayExcluded,
         },
         early: earlySummary
           ? {
@@ -278,6 +286,7 @@ export function buildReportView(
                 limit: snackPlan.limit,
                 spentMonth: snackSpending.spentMonth,
                 count: snackSpending.count,
+                large: snackSpending.large,
               }
             : null,
       });

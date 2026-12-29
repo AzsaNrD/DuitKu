@@ -172,18 +172,19 @@ export function getGuestSavingsTransferred(
 
 // Rata-rata pengeluaran harian dari `windowDays` hari terakhir (sampai
 // `today`). Kalau catatan pengeluaran tertua lebih baru dari awal jendela,
-// pembaginya hanya sejak catatan itu. null kalau tidak ada pengeluaran.
+// pembaginya hanya sejak catatan itu. Pengembalian Talangan dikurangkan.
+// null kalau tidak ada pengeluaran.
 export function getGuestAverageDailyExpense(
   data: GuestData,
   today: string,
   windowDays = 90
 ): { perDay: number; days: number } | null {
   const start = addDays(today, -(windowDays - 1));
-  let total = 0;
+  const { expense, repaid } = sumTotals(data, (d) => d >= start && d <= today);
+  const total = expense - repaid;
   let first: string | null = null;
   for (const t of data.transactions) {
     if (t.type !== "expense" || t.date < start || t.date > today) continue;
-    total += Number(t.amount);
     if (first === null || t.date < first) first = t.date;
   }
   if (total <= 0 || !first) return null;
@@ -210,17 +211,23 @@ export function getGuestBiggestExpense(data: GuestData, range: DateRange) {
   };
 }
 
-// Jumlah pengeluaran yang masing-masing bernilai minAmount atau lebih
-export function getGuestLargeExpenseTotal(
+// Pengeluaran yang masing-masing bernilai minAmount atau lebih. categoryIds
+// null = semua kategori pengeluaran.
+export function getGuestLargeExpenses(
   data: GuestData,
   range: DateRange,
-  minAmount: number
-): number {
+  minAmount: number,
+  categoryIds: string[] | null = null
+): { total: number; count: number } {
   let total = 0;
+  let count = 0;
   for (const t of data.transactions) {
     if (t.type !== "expense" || !inPeriod(t.date, range)) continue;
+    if (categoryIds && !categoryIds.includes(t.categoryId ?? "")) continue;
     const amount = Number(t.amount);
-    if (amount >= minAmount) total += amount;
+    if (amount < minAmount) continue;
+    total += amount;
+    count++;
   }
-  return total;
+  return { total, count };
 }

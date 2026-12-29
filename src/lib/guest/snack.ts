@@ -86,12 +86,13 @@ export function computeSnackOverview(
 
 // Pengeluaran per hari dalam seminggu pada rentang tanggal. categoryIds
 // null = semua kategori pengeluaran. dow 0 = Minggu. Hanya hari yang punya
-// transaksi yang muncul, urut menurut dow.
+// transaksi yang muncul, urut menurut dow. Hanya transaksi di bawah `below`.
 export function computeSpendingByWeekday(
   data: GuestData,
   from: string,
   to: string,
-  categoryIds: string[] | null
+  categoryIds: string[] | null,
+  below: number
 ) {
   if (categoryIds && categoryIds.length === 0) return [];
 
@@ -99,7 +100,7 @@ export function computeSpendingByWeekday(
   const totals = new Map<number, number>();
   for (const t of data.transactions) {
     if (t.type !== "expense") continue;
-    if (t.date < from || t.date > to) continue;
+    if (t.date < from || t.date > to || Number(t.amount) >= below) continue;
     if (ids && (!t.categoryId || !ids.has(t.categoryId))) continue;
     const dow = weekdayOf(t.date);
     totals.set(dow, (totals.get(dow) ?? 0) + Number(t.amount));

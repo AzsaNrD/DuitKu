@@ -5,7 +5,7 @@ import {
   getBiggestExpense,
   getExpenseByCategory,
   getIncomeByCategory,
-  getLargeExpenseTotal,
+  getLargeExpenses,
   getMonthlyTrend,
   getMonthSummary,
   getPayday,
@@ -17,6 +17,7 @@ import {
   getWalletsWithBalances,
 } from "@/db/queries";
 import { todayString } from "@/lib/format";
+import { loadWithDueRecurring } from "@/lib/recurring";
 import {
   buildReportView,
   oneOffThreshold,
@@ -33,12 +34,21 @@ export default async function ReportsPage({
 }) {
   const userId = await requireUserId();
   const params = await searchParams;
+  const monthParam = Array.isArray(params.month) ? params.month[0] : params.month;
+  // tagihan berulang yang jatuh tempo dicatat dulu supaya ikut terhitung
+  const view = await loadWithDueRecurring(userId, () =>
+    loadReportView(userId, monthParam)
+  );
+
+  return <ReportsView view={view} base="" />;
+}
+
+async function loadReportView(userId: string, monthParam: string | undefined) {
   // Laporan mengikuti periode gajian: bulan kalender kalau gajian tanggal 1,
   // selain itu rentang gajian. Penyusunan periode dan tampilannya dipakai
   // bersama dengan versi tamu (lib/report.ts + reports-view.tsx).
   const payday = await getPayday(userId);
   const today = todayString();
-  const monthParam = Array.isArray(params.month) ? params.month[0] : params.month;
   const p = resolveReportPeriod(monthParam, today, payday);
 
   const [
@@ -74,31 +84,42 @@ export default async function ReportsPage({
     p.isCurrentMonth ? getRecurringRules(userId) : [],
   ]);
 
-  const [weekdayRows, snackSpending, earlySummary, biggest, largeExpense] =
-    p.isFutureMonth
-      ? [[], null, null, null, null]
-      : await Promise.all([
-          getSpendingByWeekday(
-            userId,
-            p.windowStart,
-            p.windowEnd,
-            snackPlan ? snackPlan.categoryIds : null
-          ),
-          snackPlan
-            ? getSnackSpending(userId, p.range, today, snackPlan.categoryIds)
-            : null,
-          getMonthSummary(userId, p.earlyRange),
-          getBiggestExpense(userId, p.range),
-          p.isCurrentMonth
-            ? getLargeExpenseTotal(
-                userId,
-                p.range,
-                oneOffThreshold(prevSummary.expense)
-              )
-            : null,
-        ]);
+  // Kebiasaan (pola per hari, frekuensi jajan) dihitung tanpa belanja besar
+  // sekali bayar, supaya satu pembelian tidak terbaca sebagai pola.
+  const threshold = oneOffThreshold(prevSummary.expense);
+  const snackIds = snackPlan?.categoryIds ?? null;
+  const [
+    weekdayRows,
+    weekdayLarge,
+    snackSpending,
+    snackLarge,
+    earlySummary,
+    biggest,
+    large,
+  ] = p.isFutureMonth
+    ? [[], null, null, null, null, null, null]
+    : await Promise.all([
+        getSpendingByWeekday(
+          userId,
+          p.windowStart,
+          p.windowEnd,
+          snackIds,
+          threshold
+        ),
+        getLargeExpenses(
+          userId,
+          { start: p.windowStart, end: p.windowEnd },
+          threshold,
+          snackIds
+        ),
+        snackIds ? getSnackSpending(userId, p.range, today, snackIds) : null,
+        snackIds ? getLargeExpenses(userId, p.range, threshold, snackIds) : null,
+        getMonthSummary(userId, p.earlyRange),
+        getBiggestExpense(userId, p.range),
+        p.isCurrentMonth ? getLargeExpenses(userId, p.range, threshold) : null,
+      ]);
 
-  const view = buildReportView(p, {
+  return buildReportView(p, {
     summary,
     prevSummary,
     prevComparableSummary,
@@ -111,12 +132,14 @@ export default async function ReportsPage({
     savedToSavings,
     wallets,
     dailyExpense,
-    largeExpense,
+    largeExpense: large?.total ?? null,
     weekdayRows,
-    snackSpending,
+    weekdayExcluded: weekdayLarge?.total ?? 0,
+    snackSpending:
+      snackSpending && snackLarge
+        ? { ...snackSpending, large: snackLarge }
+        : null,
     earlySummary,
     biggest,
   });
-
-  return <ReportsView view={view} base="" />;
 }

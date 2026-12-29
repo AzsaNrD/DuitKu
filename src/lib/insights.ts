@@ -49,7 +49,9 @@ export type InsightInput = {
     // frasa jendela waktu, mis. "13 minggu terakhir" atau
     // "13 minggu sampai akhir Agustus 2026" untuk bulan yang sudah lewat
     windowLabel?: string;
+    // tanpa belanja besar sekali bayar; jumlahnya ada di `excluded`
     rows: { dow: number; total: number; occurrences: number }[];
+    excluded?: number;
   } | null;
   // pengeluaran di hari-hari pertama periode (setelah gajian). Kebiasaan
   // menghabiskan uang di awal sering membuat uang habis sebelum periode usai.
@@ -71,6 +73,8 @@ export type InsightInput = {
     limit: number;
     spentMonth: number;
     count: number;
+    // belanja besar sekali bayar yang termasuk di spentMonth dan count
+    large?: { total: number; count: number };
     // Diisi kalau batas jajan dihitung per periode gajian: proyeksi memakai
     // periode ini, bukan bulan kalender yang sedang dilihat. Kosong berarti
     // batasnya per bulan kalender.
@@ -88,6 +92,8 @@ const HARI = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
 // perubahan kecil tidak layak disebut insight
 const MIN_CHANGE = 50_000;
 const MIN_CHANGE_RATIO = 0.2;
+// proyeksi jajan di atas bagian batas ini belum bisa disebut aman
+const SNACK_TIGHT_RATIO = 0.9;
 
 function keyOf(c: CategoryTotal) {
   return c.id ?? `name:${c.name}`;
@@ -117,9 +123,13 @@ export function buildInsights(input: InsightInput): Insight[] {
     snackBasis.daysElapsed >= 5 &&
     snackBasis.spent > 0
   ) {
+    const large = Math.min(snackBasis.spent, input.snack.large?.total ?? 0);
     const projected = Math.round(
-      (snackBasis.spent / snackBasis.daysElapsed) * snackBasis.length
+      ((snackBasis.spent - large) / snackBasis.daysElapsed) * snackBasis.length +
+        large
     );
+    const largeText =
+      large > 0 ? ` Belanja besar ${money(large)} dihitung sekali.` : "";
     const endWord = snackBasis.label
       ? `akhir periode (${snackBasis.label})`
       : `akhir ${n}`;
@@ -129,7 +139,15 @@ export function buildInsights(input: InsightInput): Insight[] {
         tone: "warn",
         icon: "projection",
         title: "Jajan diproyeksi melewati batas",
-        detail: `Dengan pola sejauh ini, jajan ${endWord} sekitar ${money(projected)}, sedangkan batasmu ${money(input.snack.limit)}. Selisihnya ${money(projected - input.snack.limit)}.`,
+        detail: `Dengan pola sejauh ini, jajan ${endWord} sekitar ${money(projected)}, sedangkan batasmu ${money(input.snack.limit)}. Selisihnya ${money(projected - input.snack.limit)}.${largeText}`,
+      });
+    } else if (projected > input.snack.limit * SNACK_TIGHT_RATIO) {
+      insights.push({
+        id: "snack-projection",
+        tone: "warn",
+        icon: "projection",
+        title: "Jajan mepet dengan batas",
+        detail: `Proyeksi ${endWord} sekitar ${money(projected)} dari batas ${money(input.snack.limit)}, jadi hampir tidak ada sisa.${largeText}`,
       });
     } else {
       insights.push({
@@ -137,7 +155,7 @@ export function buildInsights(input: InsightInput): Insight[] {
         tone: "good",
         icon: "projection",
         title: "Jajan masih di jalur aman",
-        detail: `Proyeksi ${endWord} sekitar ${money(projected)} dari batas ${money(input.snack.limit)}.`,
+        detail: `Proyeksi ${endWord} sekitar ${money(projected)} dari batas ${money(input.snack.limit)}.${largeText}`,
       });
     }
   }
@@ -280,6 +298,9 @@ export function buildInsights(input: InsightInput): Insight[] {
     const windowLabel = input.weekday.windowLabel ?? "13 minggu terakhir";
     const totalSum = rows.reduce((s, r) => s + r.total, 0);
     const occSum = rows.reduce((s, r) => s + r.occurrences, 0);
+    const excludedText = input.weekday.excluded
+      ? ` Belanja besar ${money(input.weekday.excluded)} tidak ikut dihitung.`
+      : "";
     if (totalSum >= 100_000 && occSum > 0) {
       const overall = totalSum / occSum;
       const perDay = rows
@@ -292,7 +313,7 @@ export function buildInsights(input: InsightInput): Insight[] {
           tone: "warn",
           icon: "calendar",
           title: `Hari ${HARI[top.dow]} paling boros`,
-          detail: `Rata-rata ${scopeLabel} ${money(Math.round(top.avg))} tiap hari ${HARI[top.dow]} selama ${windowLabel}, sedangkan rata-rata semua hari ${money(Math.round(overall))}.`,
+          detail: `Rata-rata ${scopeLabel} ${money(Math.round(top.avg))} tiap hari ${HARI[top.dow]} selama ${windowLabel}, sedangkan rata-rata semua hari ${money(Math.round(overall))}.${excludedText}`,
         });
       } else {
         insights.push({
@@ -300,21 +321,25 @@ export function buildInsights(input: InsightInput): Insight[] {
           tone: "info",
           icon: "calendar",
           title: `Pengeluaranmu cukup merata antar hari`,
-          detail: `Selama ${windowLabel} tidak ada hari yang menonjol. Rata-rata ${scopeLabel} ${money(Math.round(overall))} per hari.`,
+          detail: `Selama ${windowLabel} tidak ada hari yang menonjol. Rata-rata ${scopeLabel} ${money(Math.round(overall))} per hari.${excludedText}`,
         });
       }
     }
   }
 
   // 5. Seberapa sering jajan dan nilai rata-ratanya
-  if (input.snack && input.snack.count >= 3) {
-    const avg = Math.round(input.snack.spentMonth / input.snack.count);
+  const largeSnack = input.snack?.large ?? { total: 0, count: 0 };
+  const snackCount = (input.snack?.count ?? 0) - largeSnack.count;
+  if (input.snack && snackCount >= 3) {
+    const avg = Math.round(
+      (input.snack.spentMonth - largeSnack.total) / snackCount
+    );
     insights.push({
       id: "snack-frequency",
       tone: "info",
       icon: "repeat",
-      title: `${input.snack.count} kali jajan di ${monthLabel}`,
-      detail: `Rata-rata ${money(avg)} sekali jajan. Kalau berkurang satu kali per minggu, sekitar ${money(avg * 4)} per ${n} bisa tersisa.`,
+      title: `${snackCount} kali jajan di ${monthLabel}`,
+      detail: `Rata-rata ${money(avg)} sekali jajan. Kalau berkurang satu kali per minggu, sekitar ${money(avg * 4)} per ${n} bisa tersisa.${largeSnack.count > 0 ? ` Belum termasuk ${largeSnack.count} belanja besar senilai ${money(largeSnack.total)}.` : ""}`,
     });
   }
 

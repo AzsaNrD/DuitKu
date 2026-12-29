@@ -9,7 +9,7 @@ import {
   getGuestBiggestExpense,
   getGuestExpenseByCategory,
   getGuestIncomeByCategory,
-  getGuestLargeExpenseTotal,
+  getGuestLargeExpenses,
   getGuestMonthlyTrend,
   getGuestMonthSummary,
   getGuestSavingsTransferred,
@@ -48,6 +48,8 @@ function GuestReportsContent() {
 
     const snackPlan = computeSnackPlan(data);
     const prevSummary = getGuestMonthSummary(data, p.prevRange);
+    const threshold = oneOffThreshold(prevSummary.expense);
+    const snackIds = snackPlan?.categoryIds ?? null;
     const [weekdayRows, snackSpending, earlySummary, biggest] = p.isFutureMonth
       ? [[], null, null, null]
       : [
@@ -55,10 +57,14 @@ function GuestReportsContent() {
             data,
             p.windowStart,
             p.windowEnd,
-            snackPlan ? snackPlan.categoryIds : null
+            snackIds,
+            threshold
           ),
-          snackPlan
-            ? computeSnackSpending(data, p.range, today, snackPlan.categoryIds)
+          snackIds
+            ? {
+                ...computeSnackSpending(data, p.range, today, snackIds),
+                large: getGuestLargeExpenses(data, p.range, threshold, snackIds),
+              }
             : null,
           getGuestMonthSummary(data, p.earlyRange),
           getGuestBiggestExpense(data, p.range),
@@ -84,13 +90,17 @@ function GuestReportsContent() {
         ? getGuestAverageDailyExpense(data, today)
         : null,
       largeExpense: p.isCurrentMonth
-        ? getGuestLargeExpenseTotal(
-            data,
-            p.range,
-            oneOffThreshold(prevSummary.expense)
-          )
+        ? getGuestLargeExpenses(data, p.range, threshold).total
         : null,
       weekdayRows,
+      weekdayExcluded: p.isFutureMonth
+        ? 0
+        : getGuestLargeExpenses(
+            data,
+            { start: p.windowStart, end: p.windowEnd },
+            threshold,
+            snackIds
+          ).total,
       snackSpending,
       earlySummary,
       biggest,

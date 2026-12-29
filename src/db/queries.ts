@@ -8,6 +8,7 @@ import {
   ilike,
   inArray,
   isNull,
+  lt,
   lte,
   or,
   sql,
@@ -621,11 +622,13 @@ export async function getSnackOverview(
 
 // Pengeluaran per hari dalam seminggu pada rentang tanggal. categoryIds
 // null = semua kategori pengeluaran. dow mengikuti Postgres (0 = Minggu).
+// Hanya transaksi di bawah `below`: satu belanja besar bukan kebiasaan harian.
 export async function getSpendingByWeekday(
   userId: string,
   from: string,
   to: string,
-  categoryIds: string[] | null
+  categoryIds: string[] | null,
+  below: number
 ) {
   if (categoryIds && categoryIds.length === 0) return [];
 
@@ -634,6 +637,7 @@ export async function getSpendingByWeekday(
     eq(transactions.type, "expense"),
     gte(transactions.date, from),
     lte(transactions.date, to),
+    lt(transactions.amount, String(below)),
   ];
   if (categoryIds) conditions.push(inArray(transactions.categoryId, categoryIds));
 
@@ -911,7 +915,8 @@ export async function getSavingsTransferred(
 // Rata-rata pengeluaran harian dari `windowDays` hari terakhir (sampai
 // `today`). Kalau catatan pengeluaran tertua lebih baru dari awal jendela,
 // pembaginya hanya sejak catatan itu, supaya pengguna baru tidak terlihat
-// sangat hemat. null kalau tidak ada pengeluaran sama sekali.
+// sangat hemat. Pengembalian Talangan dikurangkan, sama seperti Pengeluaran
+// di ringkasan. null kalau tidak ada pengeluaran sama sekali.
 export async function getAverageDailyExpense(
   userId: string,
   today: string,
@@ -920,14 +925,13 @@ export async function getAverageDailyExpense(
   const start = addDays(today, -(windowDays - 1));
   const [row] = await db
     .select({
-      total: sql<string>`coalesce(sum(${transactions.amount}), 0)`,
-      first: sql<string | null>`min(${transactions.date})::text`,
+      total: sql<string>`${grossExpenseExpr} - ${repaidExpr}`,
+      first: sql<string | null>`(min(${transactions.date}) filter (where ${transactions.type} = 'expense'))::text`,
     })
     .from(transactions)
     .where(
       and(
         eq(transactions.userId, userId),
-        eq(transactions.type, "expense"),
         gte(transactions.date, start),
         lte(transactions.date, today)
       )
@@ -1013,24 +1017,30 @@ export async function getBiggestExpense(userId: string, range: DateRange) {
   };
 }
 
-// Jumlah pengeluaran yang masing-masing bernilai minAmount atau lebih
-export async function getLargeExpenseTotal(
+// Pengeluaran yang masing-masing bernilai minAmount atau lebih. categoryIds
+// null = semua kategori pengeluaran.
+export async function getLargeExpenses(
   userId: string,
   range: DateRange,
-  minAmount: number
-): Promise<number> {
+  minAmount: number,
+  categoryIds: string[] | null = null
+): Promise<{ total: number; count: number }> {
   const [row] = await db
-    .select({ total: sql<string>`coalesce(sum(${transactions.amount}), 0)` })
+    .select({
+      total: sql<string>`coalesce(sum(${transactions.amount}), 0)`,
+      count: sql<string>`count(*)`,
+    })
     .from(transactions)
     .where(
       and(
         eq(transactions.userId, userId),
         eq(transactions.type, "expense"),
         gte(transactions.amount, String(minAmount)),
+        categoryIds ? inArray(transactions.categoryId, categoryIds) : undefined,
         inRange(range)
       )
     );
-  return Number(row.total);
+  return { total: Number(row.total), count: Number(row.count) };
 }
 
 // ---------- Talangan ----------
