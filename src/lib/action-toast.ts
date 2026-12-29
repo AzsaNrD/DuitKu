@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { celebrate, type Celebration } from "@/lib/celebrate";
 
 // Bentuk hasil yang seragam dipakai server action maupun fungsi guest-store
 // (mode tanpa akun), supaya keduanya bisa dipakai bergantian oleh komponen
@@ -8,20 +9,28 @@ export type ActionResult = { error?: string } | { success: boolean };
 // Jalankan server action di latar dengan toast loading → sukses/gagal.
 // Dipanggil SETELAH dialog ditutup supaya UI terasa instan;
 // kalau server menolak, user tetap diberi tahu lewat toast error.
+// Dengan `celebration`, suksesnya dirayakan maskot sebagai pengganti toast.
 export function actionToast(
   promise: Promise<ActionResult>,
-  messages: { loading: string; success: string }
+  messages: { loading: string; success: string; celebration?: Celebration }
 ) {
-  toast.promise(
-    promise.then((res) => {
+  const id = toast.loading(messages.loading);
+  promise
+    .then((res) => {
       if (res && "error" in res && res.error) throw new Error(res.error);
-    }),
-    {
-      loading: messages.loading,
-      success: messages.success,
-      error: (e: Error) => e.message || "Terjadi kesalahan, coba lagi",
-    }
-  );
+      if (messages.celebration && celebrate(messages.celebration)) {
+        // Sonner memunculkan toast lewat timer. Mode tanpa akun selesai
+        // seketika, dan toast yang ditutup sebelum muncul akan tertinggal.
+        setTimeout(() => toast.dismiss(id));
+      } else {
+        toast.success(messages.success, { id });
+      }
+    })
+    .catch((e: Error) => showError(e, id));
+}
+
+function showError(e: Error, id: string | number) {
+  toast.error(e.message || "Terjadi kesalahan, coba lagi", { id });
 }
 
 // Hapus dengan tombol "Urungkan": hasil hapus membawa snapshot isi yang
@@ -52,7 +61,5 @@ export function undoableToast<S>(
           : undefined,
       });
     })
-    .catch((e: Error) =>
-      toast.error(e.message || "Terjadi kesalahan, coba lagi", { id })
-    );
+    .catch((e: Error) => showError(e, id));
 }

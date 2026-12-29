@@ -11,11 +11,13 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { setEffects3D, useEffects3D } from "@/lib/effects-3d";
 import { setSnow, useSnow } from "@/lib/snow";
 
 export function ThemeToggle() {
   const { setTheme } = useTheme();
   const snow = useSnow();
+  const effects3D = useEffects3D();
 
   return (
     <DropdownMenu>
@@ -38,13 +40,19 @@ export function ThemeToggle() {
         <DropdownMenuItem onClick={() => setTheme("system")}>
           Sistem
         </DropdownMenuItem>
+        {(snow.inSeason || effects3D.available) && <DropdownMenuSeparator />}
+        {effects3D.available && (
+          <DropdownMenuCheckboxItem
+            checked={effects3D.on}
+            onCheckedChange={setEffects3D}
+          >
+            Animasi 3D
+          </DropdownMenuCheckboxItem>
+        )}
         {snow.inSeason && (
-          <>
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked={snow.on} onCheckedChange={setSnow}>
-              Efek salju
-            </DropdownMenuCheckboxItem>
-          </>
+          <DropdownMenuCheckboxItem checked={snow.on} onCheckedChange={setSnow}>
+            Efek salju
+          </DropdownMenuCheckboxItem>
         )}
       </DropdownMenuContent>
     </DropdownMenu>

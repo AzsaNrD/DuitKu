@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Wallet } from "lucide-react";
 import { BalanceToggle } from "@/components/balance-toggle";
+import { CelebrationHost } from "@/components/celebration";
 import { BottomNav, SidebarNav } from "@/components/nav-links";
 import {
   NavPendingProvider,
@@ -87,6 +88,7 @@ export function AppShell({
           <BottomNav base={base} />
         </div>
       </TransactionProvider>
+      <CelebrationHost />
     </NavPendingProvider>
   );
 }

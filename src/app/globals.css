@@ -36,6 +36,12 @@
   }
 }
 
+@keyframes nav-pop {
+  40% {
+    transform: translateY(-3px) scale(1.18);
+  }
+}
+
 /* persen dihitung dari tinggi .snowflake, yaitu setinggi kartunya */
 @keyframes snow-fall {
   from {
@@ -88,6 +94,24 @@
     .page-enter {
       animation: fade-up 450ms var(--ease-out) backwards;
     }
+
+    /* ikon menu melonjak kecil saat halamannya dipilih */
+    .nav-pop {
+      animation: nav-pop 380ms var(--ease-out);
+    }
+
+    /* baris transaksi: saat daftar dibuka, dan saat catatan baru masuk */
+    .row-enter {
+      animation: fade-up 400ms var(--ease-out) backwards;
+    }
+
+    /* perayaan setelah menyimpan: tulisan menyusul maskotnya */
+    .celebration-text > * {
+      animation: pop-in 500ms var(--ease-out) backwards;
+    }
+    .celebration-text > :nth-child(1) { animation-delay: 350ms; }
+    .celebration-text > :nth-child(2) { animation-delay: 470ms; }
+    .celebration-text > :nth-child(3) { animation-delay: 560ms; }
 
     /* kartu bento muncul berurutan; urutan lewat nth-child supaya tidak
        perlu mengubah tiap kartu */

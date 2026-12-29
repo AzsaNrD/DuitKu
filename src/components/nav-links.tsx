@@ -84,7 +84,7 @@ export function SidebarNav({ base = "" }: { base?: string }) {
                 : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
             )}
           >
-            <Icon className="h-4 w-4" />
+            <Icon className={cn("h-4 w-4", active && "nav-pop")} />
             {label}
           </Link>
         );
@@ -123,7 +123,7 @@ export function BottomNav({ base = "" }: { base?: string }) {
                   active ? "text-primary" : "text-muted-foreground"
                 )}
               >
-                <Icon className="h-5 w-5" />
+                <Icon className={cn("h-5 w-5", active && "nav-pop")} />
                 {label}
               </Link>
             );

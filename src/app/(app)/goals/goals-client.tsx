@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { actionToast } from "@/lib/action-toast";
+import { usePreloadCelebration } from "@/lib/celebrate";
 import {
   Minus,
   PartyPopper,
@@ -563,6 +564,7 @@ function SavingDialog({
   goal: GoalWithProgress;
   guest?: GoalsGuestActions;
 }) {
+  usePreloadCelebration();
   const [direction, setDirection] = useState<1 | -1>(1);
   const {
     register,
@@ -575,9 +577,18 @@ function SavingDialog({
 
   function onSubmit(data: GoalSavingInput) {
     onOpenChange(false);
+    const reached = goal.saved + data.amount >= Number(goal.targetAmount);
     actionToast((guest?.adjustGoalSavings ?? adjustGoalSavings)(goal.id, data, direction), {
       loading: "Menyimpan...",
       success: direction === 1 ? "Tabungan bertambah 💪" : "Tabungan dikurangi",
+      celebration:
+        direction === 1
+          ? {
+              kind: reached ? "goal" : "saving",
+              amount: data.amount,
+              detail: goal.name,
+            }
+          : undefined,
     });
   }
 

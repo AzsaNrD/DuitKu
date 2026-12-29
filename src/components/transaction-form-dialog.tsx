@@ -33,6 +33,7 @@ import {
 } from "@/actions/transactions";
 import { transactionSchema, type TransactionInput } from "@/lib/zod-schemas";
 import { formatIDR, todayString } from "@/lib/format";
+import { usePreloadCelebration, type Celebration } from "@/lib/celebrate";
 import { FEE_PRESETS } from "@/lib/fee";
 import { addDays } from "@/lib/period";
 import type { TransactionFormData } from "@/db/queries";
@@ -98,6 +99,7 @@ export function TransactionFormDialog({
   preset?: TransactionPreset;
   guest?: TransactionFormGuestActions;
 }) {
+  usePreloadCelebration();
   const today = todayString();
   const initial = editing ?? preset;
   const amountRef = useRef<HTMLInputElement | null>(null);
@@ -158,6 +160,19 @@ export function TransactionFormDialog({
     [registerAmount]
   );
 
+  function celebrationFor(data: TransactionInput): Celebration {
+    const walletName = (id?: string | null) =>
+      wallets.find((w) => w.id === id)?.name;
+    return {
+      kind: data.type,
+      amount: data.amount,
+      detail:
+        data.type === "transfer"
+          ? `${walletName(data.walletId)} ke ${walletName(data.transferToWalletId)}`
+          : categories.find((c) => c.id === data.categoryId)?.name,
+    };
+  }
+
   function onSubmit(data: TransactionInput) {
     // tutup dialog seketika; proses berjalan di latar dengan toast
     onClose();
@@ -169,6 +184,7 @@ export function TransactionFormDialog({
       {
         loading: "Menyimpan transaksi...",
         success: editing ? "Transaksi diperbarui" : "Transaksi dicatat",
+        celebration: editing ? undefined : celebrationFor(data),
       }
     );
   }

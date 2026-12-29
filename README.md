@@ -39,7 +39,7 @@ Semuanya jalan di tier gratis: Next.js, Neon Postgres, dan Vercel.
 
 ## Tech stack
 
-Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui di atas Base UI, Drizzle ORM, Neon Postgres, Auth.js (NextAuth v5), Recharts.
+Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS v4, shadcn/ui di atas Base UI, Drizzle ORM, Neon Postgres, Auth.js (NextAuth v5), Recharts, Three.js.
 
 ## Menjalankan di komputer sendiri
 
