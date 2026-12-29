@@ -4,7 +4,7 @@ import { useState } from "react";
 import { useForm, Controller } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { actionToast } from "@/lib/action-toast";
-import { usePreloadCelebration } from "@/lib/celebrate";
+import { usePreloadCelebration } from "@/lib/celebration/celebrate";
 import {
   Minus,
   PartyPopper,

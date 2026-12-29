@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { effects3DActive } from "@/lib/effects-3d";
-import { isStageLoaded, loadStage } from "@/lib/mascot/load";
+import { isStageLoaded, loadStage } from "./load";
 
 export type Celebration = {
   kind: "expense" | "income" | "transfer" | "saving" | "goal";

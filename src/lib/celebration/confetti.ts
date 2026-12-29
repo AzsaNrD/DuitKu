@@ -15,7 +15,7 @@ type Piece = { x: number; y: number; z: number; vx: number; vy: number; vz: numb
 
 const between = (min: number, max: number) => min + Math.random() * (max - min);
 
-// Potongan kertas yang meletup dari sekitar ayam lalu melayang turun
+// Potongan kertas yang meletup dari sekitar koin lalu melayang turun
 export function createConfetti(count: number) {
   const mesh = new InstancedMesh(
     new PlaneGeometry(0.17, 0.25),
@@ -33,7 +33,7 @@ export function createConfetti(count: number) {
     const speed = between(1.5, 5.5);
     return {
       x: Math.cos(angle) * 0.5,
-      y: between(1.2, 2.4),
+      y: between(-0.3, 0.8),
       z: between(-0.8, 1.2),
       vx: Math.cos(angle) * speed,
       vy: between(3, 8),

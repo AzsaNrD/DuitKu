@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import { createToggle } from "@/lib/toggle";
 
-// Maskot dan animasi perayaan 3D. Mati kalau dimatikan di menu tema atau kalau
+// Animasi perayaan 3D. Mati kalau dimatikan di menu tema atau kalau
 // perangkat meminta gerakan dikurangi.
 const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
 

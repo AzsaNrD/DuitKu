@@ -1,11 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { registerCelebrationHost, type Celebration } from "@/lib/celebrate";
+import { registerCelebrationHost, type Celebration } from "@/lib/celebration/celebrate";
 import { formatIDR } from "@/lib/format";
-import { ACTS } from "@/lib/mascot/acts";
-import { loadStage } from "@/lib/mascot/load";
-import type { Stage } from "@/lib/mascot/stage";
+import { ACTS } from "@/lib/celebration/acts";
+import { loadStage } from "@/lib/celebration/load";
 import { cn } from "@/lib/utils";
 
 const TITLES: Record<Celebration["kind"], string[]> = {
@@ -59,13 +58,12 @@ function CelebrationOverlay({
   const [leaving, setLeaving] = useState(false);
 
   useEffect(() => {
-    let stage: Stage | undefined;
+    let stopScene: (() => void) | undefined;
     let cancelled = false;
     loadStage()
-      .then(({ createStage }) => {
+      .then(({ playScene }) => {
         if (cancelled || !stageRef.current) return;
-        stage = createStage(stageRef.current, { height: 8.6, centerY: 0.7 });
-        stage.play(kind);
+        stopScene = playScene(stageRef.current, kind);
       })
       // tanpa WebGL tulisannya tetap tampil sebagai kabar sukses
       .catch(() => {});
@@ -77,7 +75,7 @@ function CelebrationOverlay({
       cancelled = true;
       window.clearTimeout(timer);
       window.removeEventListener("keydown", leave);
-      stage?.dispose();
+      stopScene?.();
     };
   }, [kind]);
 

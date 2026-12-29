@@ -17,7 +17,6 @@ import {
 import { cn } from "@/lib/utils";
 import { TiltCard } from "@/components/tilt-card";
 import { CardSnow } from "@/components/snow";
-import { Mascot } from "@/components/mascot";
 import { HeroWalletBreakdown } from "@/components/hero-wallet-breakdown";
 import { AnimatedMoney } from "@/components/animated-money";
 import { Button } from "@/components/ui/button";
@@ -69,8 +68,7 @@ export function DashboardView({
 
   return (
     <div className="space-y-6 md:space-y-8">
-      {/* ruang kanan untuk maskot, yang baru muncul setelah halaman siap */}
-      <div className="relative space-y-1 pr-20 md:pr-28">
+      <div className="space-y-1">
         <h1 className="text-2xl font-bold tracking-tight md:text-3xl">
           {view.greeting}
           {view.firstName ? `, ${view.firstName}` : ""} 👋
@@ -78,7 +76,6 @@ export function DashboardView({
         <p className="text-sm text-muted-foreground md:text-base">
           Ini ringkasan keuanganmu {periodWord} {periodText}
         </p>
-        <Mascot className="absolute -bottom-3 right-0 h-20 w-20 md:-bottom-4 md:h-24 md:w-24" />
       </div>
 
       {isNew ? (

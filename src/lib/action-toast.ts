@@ -1,5 +1,5 @@
 import { toast } from "sonner";
-import { celebrate, type Celebration } from "@/lib/celebrate";
+import { celebrate, type Celebration } from "@/lib/celebration/celebrate";
 
 // Bentuk hasil yang seragam dipakai server action maupun fungsi guest-store
 // (mode tanpa akun), supaya keduanya bisa dipakai bergantian oleh komponen
@@ -9,7 +9,7 @@ export type ActionResult = { error?: string } | { success: boolean };
 // Jalankan server action di latar dengan toast loading → sukses/gagal.
 // Dipanggil SETELAH dialog ditutup supaya UI terasa instan;
 // kalau server menolak, user tetap diberi tahu lewat toast error.
-// Dengan `celebration`, suksesnya dirayakan maskot sebagai pengganti toast.
+// Dengan `celebration`, suksesnya dirayakan dengan animasi sebagai pengganti toast.
 export function actionToast(
   promise: Promise<ActionResult>,
   messages: { loading: string; success: string; celebration?: Celebration }

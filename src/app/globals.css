@@ -105,7 +105,7 @@
       animation: fade-up 400ms var(--ease-out) backwards;
     }
 
-    /* perayaan setelah menyimpan: tulisan menyusul maskotnya */
+    /* perayaan setelah menyimpan: tulisan menyusul koinnya */
     .celebration-text > * {
       animation: pop-in 500ms var(--ease-out) backwards;
     }

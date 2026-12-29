@@ -33,7 +33,7 @@ import {
 } from "@/actions/transactions";
 import { transactionSchema, type TransactionInput } from "@/lib/zod-schemas";
 import { formatIDR, todayString } from "@/lib/format";
-import { usePreloadCelebration, type Celebration } from "@/lib/celebrate";
+import { usePreloadCelebration, type Celebration } from "@/lib/celebration/celebrate";
 import { FEE_PRESETS } from "@/lib/fee";
 import { addDays } from "@/lib/period";
 import type { TransactionFormData } from "@/db/queries";
