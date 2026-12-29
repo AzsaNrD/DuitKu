@@ -11,7 +11,7 @@ export const WHATS_NEW = {
   items: [
     {
       title: "Animasi baru setelah mencatat",
-      desc: "Setelah transaksi atau tabungan tersimpan, muncul animasi koin 3D. Tekan layar kalau mau langsung lanjut.",
+      desc: "Setelah transaksi atau tabungan tersimpan, muncul animasi koin 3D. Tekan layar untuk lanjut.",
     },
     {
       title: "Animasi khusus saat impian tercapai",

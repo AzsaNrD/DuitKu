@@ -11,7 +11,6 @@ export type CoinPose = {
 };
 
 type Act = {
-  duration: number;
   confetti?: { at: number; count: number };
   // halfWidth: jarak dari tengah ke tepi layar
   pose: (t: number, halfWidth: number) => CoinPose[];
@@ -69,28 +68,23 @@ function rain(t: number, halfWidth: number, count: number): CoinPose[] {
 export const ACTS: Record<ActName, Act> = {
   // dilempar dari bawah, seperti uang yang dikeluarkan dari saku
   expense: {
-    duration: 1.8,
     pose: (t) => [hero(t, tossed)],
   },
   income: {
-    duration: 2.3,
     confetti: { at: LANDED, count: 70 },
     pose: (t, halfWidth) => [hero(t, fromAbove), ...rain(t, halfWidth, 10)],
   },
   // melengkung masuk dari sisi kiri
   transfer: {
-    duration: 1.8,
     pose: (t, halfWidth) => [
       hero(t, (p) => ({ x: -(halfWidth + 1.5) * (1 - p), y: 1.6 * arc(p) })),
     ],
   },
   saving: {
-    duration: 2,
     confetti: { at: LANDED, count: 36 },
     pose: (t) => [hero(t, fromAbove)],
   },
   goal: {
-    duration: 3.2,
     confetti: { at: LANDED, count: 150 },
     pose: (t, halfWidth) => [hero(t, fromAbove), ...rain(t, halfWidth, 22)],
   },

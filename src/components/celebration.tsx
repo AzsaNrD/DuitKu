@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { registerCelebrationHost, type Celebration } from "@/lib/celebration/celebrate";
 import { formatIDR } from "@/lib/format";
-import { ACTS } from "@/lib/celebration/acts";
 import { loadStage } from "@/lib/celebration/load";
+import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 
 const TITLES: Record<Celebration["kind"], string[]> = {
@@ -45,8 +45,8 @@ export function CelebrationHost() {
   );
 }
 
-// Menutup sendiri setelah adegannya selesai, atau lebih cepat kalau layar
-// ditekan atau pengguna mulai mengetik.
+// Tetap tampil sampai layar, tombol Lanjut, atau Escape ditekan. Memakai
+// <dialog> supaya halaman di belakangnya tidak ikut menerima ketukan dan Enter.
 function CelebrationOverlay({
   kind,
   title,
@@ -54,8 +54,16 @@ function CelebrationOverlay({
   detail,
   onDone,
 }: Shown & { onDone: () => void }) {
+  const dialogRef = useRef<HTMLDialogElement>(null);
   const stageRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const [leaving, setLeaving] = useState(false);
+
+  useEffect(() => {
+    const dialog = dialogRef.current;
+    dialog?.showModal();
+    return () => dialog?.close();
+  }, []);
 
   useEffect(() => {
     let stopScene: (() => void) | undefined;
@@ -68,13 +76,8 @@ function CelebrationOverlay({
       // tanpa WebGL tulisannya tetap tampil sebagai kabar sukses
       .catch(() => {});
 
-    const leave = () => setLeaving(true);
-    const timer = window.setTimeout(leave, ACTS[kind].duration * 1000);
-    window.addEventListener("keydown", leave);
     return () => {
       cancelled = true;
-      window.clearTimeout(timer);
-      window.removeEventListener("keydown", leave);
       stopScene?.();
     };
   }, [kind]);
@@ -86,17 +89,24 @@ function CelebrationOverlay({
   }, [leaving, onDone]);
 
   return (
-    <div
-      role="status"
-      onPointerDown={() => setLeaving(true)}
+    <dialog
+      ref={dialogRef}
+      aria-labelledby={titleId}
+      onClick={() => setLeaving(true)}
+      onCancel={(e) => {
+        e.preventDefault();
+        setLeaving(true);
+      }}
+      // Enter yang masih tertahan dari form tidak boleh ikut menekan Lanjut
+      onKeyDown={(e) => e.repeat && e.preventDefault()}
       className={cn(
-        "fixed inset-0 z-[60] bg-background/95 transition-opacity duration-200 animate-in fade-in-0",
+        "fixed inset-0 size-full max-h-none max-w-none bg-background/95 text-foreground transition-opacity duration-200 animate-in fade-in-0",
         leaving && "opacity-0"
       )}
     >
       <div ref={stageRef} aria-hidden="true" className="absolute inset-0" />
-      <div className="celebration-text absolute inset-x-0 top-[62%] space-y-1.5 px-6 text-center">
-        <p className="text-3xl font-extrabold tracking-tight text-primary md:text-4xl">
+      <div className="celebration-text absolute inset-x-0 top-[min(62%,calc(100%-12rem))] space-y-1.5 px-6 text-center">
+        <p id={titleId} className="text-3xl font-extrabold tracking-tight text-primary md:text-4xl">
           {title}
         </p>
         <p className="money text-xl font-bold">
@@ -106,7 +116,10 @@ function CelebrationOverlay({
         {detail && (
           <p className="truncate text-sm text-muted-foreground">{detail}</p>
         )}
+        <Button size="lg" className="mt-5 min-w-40">
+          Lanjut
+        </Button>
       </div>
-    </div>
+    </dialog>
   );
 }
