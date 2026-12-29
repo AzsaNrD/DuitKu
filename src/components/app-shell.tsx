@@ -42,7 +42,7 @@ export function AppShell({
       <TransactionProvider data={formData} guest={guest}>
         <div className="flex min-h-screen w-full">
           {/* Sidebar (desktop) */}
-          <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r bg-background p-5 md:flex">
+          <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col overflow-y-auto border-r bg-background p-5 md:flex">
             <Link
               href={`${base}/dashboard`}
               className="mb-8 flex items-center gap-2.5 px-2 text-lg font-bold tracking-tight"

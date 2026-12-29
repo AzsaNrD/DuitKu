@@ -370,6 +370,41 @@ html[data-hide-balance="true"] .money {
   html {
     @apply font-sans;
   }
+  /* Scrollbar tipis berujung bulat yang mengikuti tema. Hanya untuk perangkat
+     berkursor; HP memakai scrollbar melayang bawaannya. */
+  @media (hover: hover) and (pointer: fine) {
+    ::-webkit-scrollbar {
+      width: 12px;
+      height: 12px;
+    }
+    ::-webkit-scrollbar-track,
+    ::-webkit-scrollbar-corner {
+      background: transparent;
+    }
+    /* garis tepi transparan membuat batangnya lebih ramping dari area tekan */
+    ::-webkit-scrollbar-thumb {
+      border: 3px solid transparent;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--muted-foreground) 65%, transparent)
+        padding-box;
+    }
+    ::-webkit-scrollbar-thumb:hover,
+    ::-webkit-scrollbar-thumb:active {
+      background: var(--primary) padding-box;
+    }
+    /* jangan sampai batangnya keluar dari sudut dialog yang membulat */
+    [data-slot="dialog-content"]::-webkit-scrollbar-track {
+      margin-block: 1rem;
+    }
+    /* Firefox tidak mengenal ::-webkit-scrollbar */
+    @supports not selector(::-webkit-scrollbar) {
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: color-mix(in srgb, var(--muted-foreground) 65%, transparent)
+          transparent;
+      }
+    }
+  }
   /* nominal rapi sejajar di kolom */
   .money {
     font-variant-numeric: tabular-nums;
