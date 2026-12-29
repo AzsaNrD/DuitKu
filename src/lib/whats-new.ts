@@ -10,16 +10,16 @@ export const WHATS_NEW = {
   title: "Ada yang baru nih!",
   items: [
     {
-      title: "Tiap nyatat dirayain",
-      desc: "Beres nyimpan transaksi atau nabung, ada koin 3D yang muter. Tekan layar kalau mau buru-buru.",
+      title: "Animasi baru setelah mencatat",
+      desc: "Setelah transaksi atau tabungan tersimpan, muncul animasi koin 3D. Tekan layar kalau mau langsung lanjut.",
     },
     {
-      title: "Impian tercapai makin seru",
-      desc: "Begitu tabungannya penuh, siap-siap hujan koin.",
+      title: "Animasi khusus saat impian tercapai",
+      desc: "Kalau tabungan impianmu sudah penuh, ada hujan koin dan konfeti.",
     },
     {
-      title: "Bisa dimatiin",
-      desc: "Kurang suka? Tekan ikon matahari atau bulan di atas, lalu matikan Animasi 3D.",
+      title: "Animasinya bisa dimatikan",
+      desc: "Tekan ikon matahari atau bulan di atas, lalu matikan Animasi 3D.",
     },
   ],
 } as const;

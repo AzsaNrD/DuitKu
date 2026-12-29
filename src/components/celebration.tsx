@@ -8,10 +8,10 @@ import { loadStage } from "@/lib/celebration/load";
 import { cn } from "@/lib/utils";
 
 const TITLES: Record<Celebration["kind"], string[]> = {
-  expense: ["Kecatat!", "Sip, masuk!", "Rapi banget!"],
-  income: ["Cuan masuk!", "Asik, nambah!", "Rezeki nih!"],
-  transfer: ["Udah pindah!", "Beres, pindah!"],
-  saving: ["Makin dekat!", "Mantap, nabung!", "Dikit-dikit jadi bukit!"],
+  expense: ["Sudah dicatat!", "Oke, tersimpan!"],
+  income: ["Uang masuk dicatat!", "Asik, saldo nambah!"],
+  transfer: ["Transfer dicatat!", "Oke, saldo dipindah!"],
+  saving: ["Tabungan bertambah!", "Impian makin dekat!"],
   goal: ["Impian tercapai!"],
 };
 
