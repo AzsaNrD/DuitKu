@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans, Geist_Mono } from "next/font/google";
 import { ThemeProvider } from "@/components/theme-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { ConnectionStatus } from "@/components/connection-status";
+import { ServiceWorkerSetup } from "@/components/offline-setup";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -72,6 +73,7 @@ export default function RootLayout({
           {children}
           <Toaster richColors position="top-center" />
           <ConnectionStatus />
+          <ServiceWorkerSetup />
         </ThemeProvider>
       </body>
     </html>

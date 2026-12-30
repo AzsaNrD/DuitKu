@@ -3,6 +3,7 @@ import { SessionProvider } from "next-auth/react";
 import { getProfile, getTransactionFormData } from "@/db/queries";
 import { todayString } from "@/lib/format";
 import { requireUserId } from "@/lib/require-user";
+import { AccountSync } from "@/components/account-sync";
 import { AppShell } from "@/components/app-shell";
 import { GuestMigrationCheck } from "@/components/guest-migration-check";
 import { UserMenu } from "@/components/user-menu";
@@ -25,6 +26,7 @@ export default async function AppLayout({
           </Suspense>
         }
       >
+        <AccountSync userId={userId} />
         {children}
       </AppShell>
       <GuestMigrationCheck />

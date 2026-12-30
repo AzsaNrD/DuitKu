@@ -27,14 +27,12 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  createTransaction,
-  updateTransaction,
-} from "@/actions/transactions";
+import { updateTransaction } from "@/actions/transactions";
 import { transactionSchema, type TransactionInput } from "@/lib/zod-schemas";
 import { formatIDR, todayString } from "@/lib/format";
 import { usePreloadCelebration, type Celebration } from "@/lib/celebration/celebrate";
 import { FEE_PRESETS } from "@/lib/fee";
+import { submitTransaction } from "@/lib/outbox";
 import { addDays } from "@/lib/period";
 import type { TransactionFormData } from "@/db/queries";
 import type { TransactionType } from "@/db/schema";
@@ -177,14 +175,18 @@ export function TransactionFormDialog({
     // tutup dialog seketika; proses berjalan di latar dengan toast
     onClose();
     if (!editing && data.type !== "transfer") rememberWallet(data.walletId);
-    const createFn = guest?.createTransaction ?? createTransaction;
+    const celebration = celebrationFor(data);
+    const createFn = () =>
+      guest
+        ? guest.createTransaction(data)
+        : submitTransaction(data, celebration.detail ?? "Tanpa kategori");
     const updateFn = guest?.updateTransaction ?? updateTransaction;
     actionToast(
-      editing ? updateFn(editing.id, data) : createFn(data),
+      editing ? updateFn(editing.id, data) : createFn(),
       {
         loading: "Menyimpan transaksi...",
         success: editing ? "Transaksi diperbarui" : "Transaksi dicatat",
-        celebration: editing ? undefined : celebrationFor(data),
+        celebration: editing ? undefined : celebration,
       }
     );
   }

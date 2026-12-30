@@ -3,6 +3,7 @@
 import { use, useState } from "react";
 import { signOut } from "next-auth/react";
 import { LogOut, UserRound } from "lucide-react";
+import { toast } from "sonner";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import {
@@ -14,8 +15,25 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
+import { LogoutDialog } from "@/components/logout-dialog";
 import { ProfileDialog } from "@/components/profile-dialog";
 import type { Profile } from "@/db/queries";
+import { clearAccountPages } from "@/lib/offline";
+import { countUnsent, discardAll, flushOutbox } from "@/lib/outbox";
+
+// Sesi diakhiri lebih dulu, baru salinan di perangkat dihapus. Kalau dibalik,
+// halaman yang sedang disimpan di latar bisa menulisnya lagi.
+async function logout() {
+  try {
+    await signOut({ redirect: false });
+  } catch {
+    toast.error("Keluar butuh internet. Coba lagi setelah tersambung.");
+    return;
+  }
+  discardAll();
+  await clearAccountPages();
+  window.location.href = "/login";
+}
 
 export function UserMenu({
   profile: profilePromise,
@@ -25,8 +43,16 @@ export function UserMenu({
 }) {
   const profile = use(profilePromise);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [unsent, setUnsent] = useState(0);
   if (!profile) return null;
   const { name, email, image } = profile;
+
+  async function handleLogout() {
+    await flushOutbox();
+    const left = countUnsent();
+    if (left > 0) setUnsent(left);
+    else await logout();
+  }
 
   const initials = (name ?? email)
     .split(" ")
@@ -67,7 +93,7 @@ export function UserMenu({
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"
-            onClick={() => signOut({ redirectTo: "/login" })}
+            onClick={handleLogout}
           >
             <LogOut />
             Keluar
@@ -76,6 +102,13 @@ export function UserMenu({
       </DropdownMenu>
       {profileOpen && (
         <ProfileDialog profile={profile} onClose={() => setProfileOpen(false)} />
+      )}
+      {unsent > 0 && (
+        <LogoutDialog
+          unsent={unsent}
+          onLogout={logout}
+          onClose={() => setUnsent(0)}
+        />
       )}
     </>
   );

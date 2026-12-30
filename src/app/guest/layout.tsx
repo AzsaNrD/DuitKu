@@ -5,6 +5,7 @@ import Link from "next/link";
 import { LogIn } from "lucide-react";
 import { AppShell } from "@/components/app-shell";
 import { GuestRecurringRunner } from "@/components/guest-recurring-runner";
+import { SaveGuestPages } from "@/components/offline-setup";
 import { Button } from "@/components/ui/button";
 import { WhatsNewDialog } from "@/components/whats-new-dialog";
 import { todayString } from "@/lib/format";
@@ -34,6 +35,7 @@ export default function GuestLayout({ children }: { children: React.ReactNode })
   return (
     <>
       <GuestRecurringRunner />
+      <SaveGuestPages />
       <WhatsNewDialog />
       <AppShell
         base="/guest"

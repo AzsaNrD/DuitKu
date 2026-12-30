@@ -19,20 +19,23 @@ function subscribe(callback: () => void) {
 }
 
 const BACK_ONLINE_MS = 2500;
+// cukup untuk dibaca; aplikasinya tetap bisa dipakai, jadi kartunya tidak perlu
+// terus menempel
+const OFFLINE_MS = 8000;
 // sama dengan durasi animasi tilt-away di globals.css
 const LEAVE_MS = 320;
 
 // Isi pesan menyesuaikan apa yang benar-benar terjadi di tiap area:
-// mode tanpa akun menyimpan ke browser jadi tetap jalan, sedangkan akun
-// asli butuh server untuk menyimpan.
+// mode tanpa akun tidak butuh server, sedangkan mode akun menyimpan catatan
+// baru di antrean dan butuh server untuk sisanya.
 function offlineHint(pathname: string) {
   if (pathname.startsWith("/guest")) {
-    return "Catatanmu tetap tersimpan di browser ini, tapi pindah halaman bisa gagal sampai tersambung lagi.";
+    return "Tenang, semua tetap bisa dipakai. Catatanmu tersimpan di browser ini.";
   }
-  if (pathname === "/" || pathname === "/login" || pathname === "/register") {
-    return "Masuk, daftar, dan pindah halaman belum bisa sampai tersambung lagi.";
+  if (["/", "/login", "/register", "/offline"].includes(pathname)) {
+    return "Masuk dan daftar belum bisa sampai tersambung lagi.";
   }
-  return "Catatan baru belum bisa disimpan sampai tersambung lagi. Data yang sudah tampil tetap bisa dilihat.";
+  return "Kamu tetap bisa mencatat, nanti dikirim otomatis. Mengubah dan menghapus perlu internet.";
 }
 
 export function ConnectionStatus() {
@@ -45,6 +48,7 @@ export function ConnectionStatus() {
   // back: kartu sudah dibalik ke sisi "Kembali online";
   // leaving: kartu sedang rebah sebelum dilepas dari DOM
   const [phase, setPhase] = useState<"idle" | "back" | "leaving">("idle");
+  const [hidden, setHidden] = useState(false);
 
   useEffect(() => {
     let timers: ReturnType<typeof setTimeout>[] = [];
@@ -73,7 +77,16 @@ export function ConnectionStatus() {
     };
   }, []);
 
-  const visible = !online || phase !== "idle";
+  useEffect(() => {
+    if (online) return;
+    const timer = setTimeout(() => setHidden(true), OFFLINE_MS);
+    return () => {
+      clearTimeout(timer);
+      setHidden(false);
+    };
+  }, [online]);
+
+  const visible = (!online && !hidden) || phase !== "idle";
   // satu kartu yang sama berbalik saat koneksi kembali, supaya perubahan
   // status terbaca sebagai "kartunya dibalik", bukan notifikasi baru
   const flipped = online && phase !== "idle";
@@ -84,7 +97,7 @@ export function ConnectionStatus() {
     <div
       role="status"
       aria-live="polite"
-      className="pointer-events-none fixed inset-x-4 bottom-24 z-50 flex justify-center md:inset-x-auto md:right-6 md:bottom-6 md:w-96"
+      className="pointer-events-none fixed inset-x-4 bottom-36 z-50 flex justify-center md:inset-x-auto md:right-6 md:bottom-6 md:w-96"
     >
       <span className="sr-only">
         {visible ? (flipped ? "Kembali online" : `Kamu sedang offline. ${hint}`) : ""}

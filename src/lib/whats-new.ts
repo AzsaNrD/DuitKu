@@ -6,24 +6,20 @@
 // yang sudah menutupnya tidak akan melihatnya lagi. Biarkan tetap ringkas:
 // cukup 3 sampai 5 butir, satu kalimat tiap butir.
 export const WHATS_NEW = {
-  id: "2026-12-29-perayaan",
+  id: "2026-12-30-offline",
   title: "Ada yang baru nih!",
   items: [
     {
-      title: "Animasi baru setelah mencatat",
-      desc: "Setelah transaksi atau tabungan tersimpan, muncul animasi koin 3D. Tekan layar untuk lanjut.",
+      title: "Bisa dibuka tanpa internet",
+      desc: "Lagi nggak ada sinyal? DuitKu tetap kebuka dan menampilkan data terakhirmu, asal pernah dibuka di perangkat ini.",
     },
     {
-      title: "Animasi khusus saat impian tercapai",
-      desc: "Kalau tabungan impianmu sudah penuh, ada hujan koin dan konfeti.",
+      title: "Bisa mencatat saat offline",
+      desc: "Catatannya disimpan dulu di perangkat, lalu dikirim sendiri begitu kamu buka DuitKu dan sudah tersambung.",
     },
     {
-      title: "Hitungan minggu beruntun",
-      desc: "Di Dashboard kelihatan sudah berapa minggu kamu rutin mencatat. Lagi hemat dan tidak jajan beberapa hari? Hitungannya tetap lanjut.",
-    },
-    {
-      title: "Animasinya bisa dimatikan",
-      desc: "Tekan ikon matahari atau bulan di atas, lalu matikan Animasi 3D.",
+      title: "Ubah dan hapus tetap perlu internet",
+      desc: "Ini untuk yang pakai akun, supaya data di semua perangkatmu tetap sama. Mode tanpa akun bisa semuanya.",
     },
   ],
 } as const;

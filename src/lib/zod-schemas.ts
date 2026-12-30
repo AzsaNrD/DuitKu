@@ -96,6 +96,22 @@ export const transactionSchema = z
     path: ["fee"],
   });
 
+// Kiriman antrean offline. Isi tiap catatan diperiksa satu per satu dengan
+// transactionSchema, supaya satu yang rusak tidak menolak semuanya.
+export const OUTBOX_BATCH = 20;
+
+export const outboxRequestSchema = z.object({
+  userId: z.string().min(1),
+  items: z
+    .array(z.object({ id: z.uuid(), input: z.unknown() }))
+    .min(1)
+    .max(OUTBOX_BATCH),
+});
+
+export type OutboxResult =
+  | { id: string; status: "saved" | "retry" }
+  | { id: string; status: "rejected"; error: string };
+
 const SPLIT_MAX_MEMBERS = 20;
 
 const splitMemberFields = {

@@ -36,6 +36,7 @@ Semuanya jalan di tier gratis: Next.js, Neon Postgres, dan Vercel.
 - Mode tanpa akun: semua fitur di atas bisa dipakai tanpa daftar. Data tersimpan di browser, bisa diunduh sebagai cadangan JSON (seluruh isinya, termasuk jadwal, impian, talangan, dan alokasi) atau CSV transaksi, dipulihkan dari file di perangkat lain, dan dipindah ke akun saat kamu mendaftar. Perbedaannya hanya soal tempat data: dengan akun, datanya aman di server dan bisa dibuka dari banyak perangkat.
 - Tema terang dan gelap, tombol sembunyikan saldo, dan tampilan yang menyesuaikan layar HP.
 - Bisa dipasang ke layar utama sebagai PWA.
+- Tetap terbuka tanpa internet setelah pernah dibuka sekali. Mode tanpa akun berjalan penuh. Mode akun menampilkan data terakhir, dan catatan baru masuk antrean di perangkat lalu terkirim sekali saat tersambung lagi; mengubah dan menghapus tetap perlu internet. Fitur ini hanya aktif di build produksi (`npm run build` lalu `npm start`), tidak di `npm run dev`.
 
 ## Tech stack
 

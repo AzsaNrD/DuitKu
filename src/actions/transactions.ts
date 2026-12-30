@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { and, eq, inArray } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import {
   categories,
@@ -11,17 +12,17 @@ import {
   transactions,
   wallets,
 } from "@/db/schema";
-import { getTransactionDates, getWalletsWithBalances } from "@/db/queries";
+import { getWalletsWithBalances } from "@/db/queries";
 import { requireUserId } from "@/lib/require-user";
 import { todayString } from "@/lib/format";
-import { extendedStreak } from "@/lib/streak";
+import { feeApplies } from "@/lib/fee";
 import {
-  FEE_CATEGORY_COLOR,
-  FEE_CATEGORY_ICON,
-  FEE_CATEGORY_NAME,
-  FEE_NOTE,
-  feeApplies,
-} from "@/lib/fee";
+  ensureFeeCategory,
+  feeValues,
+  findOwnershipError,
+  recordTransaction,
+  toValues,
+} from "@/lib/record-transaction";
 import {
   adjustBalanceSchema,
   deletedTransactionsSchema,
@@ -37,94 +38,13 @@ function revalidateAll() {
   PATHS.forEach((p) => revalidatePath(p));
 }
 
-function toValues(userId: string, data: TransactionInput) {
-  return {
-    userId,
-    walletId: data.walletId,
-    categoryId: data.type === "transfer" ? null : (data.categoryId ?? null),
-    type: data.type,
-    amount: String(data.amount),
-    date: data.date,
-    note: data.note || null,
-    transferToWalletId:
-      data.type === "transfer" ? (data.transferToWalletId ?? null) : null,
-  };
-}
-
-// Kategori "Biaya Admin" dibuat saat pertama kali dibutuhkan, supaya akun
-// lama tidak perlu migrasi data
-async function ensureFeeCategory(userId: string): Promise<string> {
-  const existing = await db.query.categories.findFirst({
-    where: and(
-      eq(categories.userId, userId),
-      eq(categories.name, FEE_CATEGORY_NAME),
-      eq(categories.type, "expense")
-    ),
-  });
-  if (existing) return existing.id;
-  const [created] = await db
-    .insert(categories)
-    .values({
-      userId,
-      name: FEE_CATEGORY_NAME,
-      type: "expense",
-      icon: FEE_CATEGORY_ICON,
-      color: FEE_CATEGORY_COLOR,
-      isDefault: false,
-    })
-    .returning({ id: categories.id });
-  return created.id;
-}
-
-function feeValues(
-  userId: string,
-  parentId: string,
-  base: ReturnType<typeof toValues>,
-  fee: number,
-  categoryId: string
-) {
-  return {
-    userId,
-    walletId: base.walletId,
-    categoryId,
-    type: "expense" as const,
-    amount: String(fee),
-    date: base.date,
-    note: FEE_NOTE,
-    transferToWalletId: null,
-    feeForId: parentId,
-  };
-}
-
-export async function createTransaction(input: TransactionInput) {
+// `id` dibuat di perangkat (lihat src/lib/outbox.ts)
+export async function createTransaction(id: string, input: TransactionInput) {
   const userId = await requireUserId();
-  const parsed = transactionSchema.safeParse(input);
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0]?.message ?? "Data tidak valid" };
-  }
-
-  const values = toValues(userId, parsed.data);
-  const datesBefore = await getTransactionDates(userId);
-  const fee = feeApplies(parsed.data.type) ? (parsed.data.fee ?? 0) : 0;
-  if (fee > 0) {
-    // satu perintah INSERT untuk induk dan biayanya, supaya keduanya
-    // tersimpan bersama atau tidak sama sekali
-    const id = crypto.randomUUID();
-    const categoryId = await ensureFeeCategory(userId);
-    await db
-      .insert(transactions)
-      .values([
-        { id, ...values },
-        feeValues(userId, id, values, fee, categoryId),
-      ]);
-  } else {
-    await db.insert(transactions).values(values);
-  }
-  revalidateAll();
-  return {
-    success: true,
-    streak: extendedStreak(datesBefore, values.date, todayString()),
-  };
+  if (!z.uuid().safeParse(id).success) return { error: "Data tidak valid" };
+  const result = await recordTransaction(userId, id, input);
+  if ("success" in result) revalidateAll();
+  return result;
 }
 
 export async function updateTransaction(id: string, input: TransactionInput) {
@@ -145,6 +65,8 @@ export async function updateTransaction(id: string, input: TransactionInput) {
   }
 
   const values = toValues(userId, parsed.data);
+  const ownershipError = await findOwnershipError(userId, values);
+  if (ownershipError) return { error: ownershipError };
   await db
     .update(transactions)
     .set(values)

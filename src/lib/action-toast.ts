@@ -1,14 +1,16 @@
 import { toast } from "sonner";
 import { celebrate, type Celebration } from "@/lib/celebration/celebrate";
+import { markAccountChanged } from "@/lib/offline";
 import { streakLabel } from "@/lib/streak";
 
 // Bentuk hasil yang seragam dipakai server action maupun fungsi guest-store
 // (mode tanpa akun), supaya keduanya bisa dipakai bergantian oleh komponen
 // yang sama lewat actionToast.
 // `streak` hanya terisi kalau catatan baru menambah hitungan minggu beruntun.
+// `queued` berarti belum sampai ke server, baru tersimpan di perangkat.
 export type ActionResult =
   | { error?: string }
-  | { success: boolean; streak?: number };
+  | { success: boolean; streak?: number; queued?: boolean };
 
 // Jalankan server action di latar dengan toast loading → sukses/gagal.
 // Dipanggil SETELAH dialog ditutup supaya UI terasa instan;
@@ -22,6 +24,14 @@ export function actionToast(
   promise
     .then((res) => {
       if (res && "error" in res && res.error) throw new Error(res.error);
+      if ("queued" in res && res.queued) {
+        toast.success("Disimpan di perangkat ini", {
+          id,
+          description: "Dikirim otomatis begitu tersambung lagi.",
+        });
+        return;
+      }
+      markAccountChanged();
       const streak = "streak" in res ? res.streak : undefined;
       if (messages.celebration && celebrate({ ...messages.celebration, streak })) {
         // Sonner memunculkan toast lewat timer. Mode tanpa akun selesai
@@ -38,7 +48,12 @@ export function actionToast(
 }
 
 function showError(e: Error, id: string | number) {
-  toast.error(e.message || "Terjadi kesalahan, coba lagi", { id });
+  // server action yang gagal karena jaringan melempar TypeError
+  const message =
+    e instanceof TypeError || !navigator.onLine
+      ? "Butuh internet untuk ini. Coba lagi setelah tersambung."
+      : e.message || "Terjadi kesalahan, coba lagi";
+  toast.error(message, { id });
 }
 
 // Hapus dengan tombol "Urungkan": hasil hapus membawa snapshot isi yang
@@ -53,6 +68,7 @@ export function undoableToast<S>(
   promise
     .then((res) => {
       if (res && "error" in res && res.error) throw new Error(res.error);
+      markAccountChanged();
       const snapshot = res.snapshot;
       toast.success(messages.success, {
         id,
