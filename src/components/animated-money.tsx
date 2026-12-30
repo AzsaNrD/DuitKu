@@ -12,11 +12,14 @@ export function AnimatedMoney({
   value,
   duration = 1100,
   delay = 150,
+  duringCelebration = false,
 }: {
   value: number;
   duration?: number;
   // jeda ms supaya hitungan mulai saat kartunya sudah mulai terlihat
   delay?: number;
+  // untuk nominal di layar perayaan itu sendiri
+  duringCelebration?: boolean;
 }) {
   const [shown, setShown] = useState(value);
   const from = useRef<number | null>(null);
@@ -37,7 +40,7 @@ export function AnimatedMoney({
     const timer = window.setTimeout(() => {
       const tick = (now: number) => {
         // selama perayaan menutupi layar, tunggu di angka lama
-        if (isCelebrating()) {
+        if (isCelebrating() && !duringCelebration) {
           t0 = 0;
           setShown(start);
           frame = requestAnimationFrame(tick);
@@ -57,7 +60,7 @@ export function AnimatedMoney({
       window.clearTimeout(timer);
       cancelAnimationFrame(frame);
     };
-  }, [value, duration, delay]);
+  }, [value, duration, delay, duringCelebration]);
 
   return <>{formatIDR(shown)}</>;
 }
